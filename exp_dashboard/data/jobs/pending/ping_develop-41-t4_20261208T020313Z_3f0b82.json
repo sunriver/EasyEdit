@@ -1,0 +1,14 @@
+{
+  "job_id": "ping_develop-41-t4_20261208T020313Z_3f0b82",
+  "machine_id": "develop-41-t4",
+  "kind": "ping",
+  "command": "echo gatesteer-ping",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "caa",
+  "stage": "ping",
+  "task_key": "ping",
+  "status": "pending",
+  "created_at": "2026-12-08T02:03:30Z"
+}
