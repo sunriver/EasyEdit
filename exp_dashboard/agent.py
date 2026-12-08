@@ -112,18 +112,24 @@ def execute_command(job):
         log_path.write_text("no command\n", encoding="utf-8")
         return 0, log_path
     print("[agent] run:", command, flush=True)
-    completed = subprocess.run(
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    process = subprocess.Popen(
         command,
         cwd=str(REPO_ROOT),
         shell=True,
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
+        bufsize=1,
+        env=env,
     )
-    log_path.write_text(completed.stdout or "", encoding="utf-8")
-    if completed.stdout:
-        print(completed.stdout.rstrip(), flush=True)
-    return completed.returncode, log_path
+    with open(log_path, "w", encoding="utf-8") as handle:
+        for line in process.stdout:
+            handle.write(line)
+            handle.flush()
+            print(line, end="", flush=True)
+    return process.wait(), log_path
 
 
 def write_shard(job, machine_id, status, log_path=None, exit_code=None):
