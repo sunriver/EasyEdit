@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GateSteer 任务下发与结果</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; font-family: "PingFang SC", "Helvetica Neue", sans-serif; background: #f4f7fb; color: #162032; }
+  header { padding: 18px 24px; background: #fff; border-bottom: 1px solid #dce3ef; }
+  h1 { margin: 0; font-size: 20px; }
+  p.sub { margin: 6px 0 0; color: #5a677d; font-size: 13px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+  section { background: #fff; border: 1px solid #dce3ef; border-radius: 12px; padding: 16px 18px; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  label { display: block; font-size: 12px; color: #5a677d; margin-bottom: 4px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #dce3ef; border-radius: 8px; font-size: 14px; }
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+  button { border: 0; border-radius: 8px; padding: 8px 14px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #0f766e; }
+  .msg { margin-top: 10px; font-size: 13px; white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid #e6edf6; text-align: left; padding: 8px 6px; vertical-align: top; }
+  th { color: #5a677d; font-size: 12px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GateSteer 任务下发与结果汇总</h1>
+  <p class="sub">网页只调用本机服务。任务进入 main，各台 T4 的结果留在自己的 results 分支。</p>
+</header>
+<main>
+  <section>
+    <h2>下发任务</h2>
+    <form id="jobForm">
+      <div class="grid">
+        <div><label>job_id</label><input name="job_id" /></div>
+        <div><label>machine_id</label><input name="machine_id" /></div>
+        <div><label>kind</label><input name="kind" /></div>
+        <div><label>command</label><input name="command" /></div>
+        <div><label>model</label><input name="model" /></div>
+        <div><label>layer</label><input name="layer" type="number" /></div>
+        <div><label>dataset</label><input name="dataset" /></div>
+        <div><label>method</label><input name="method" /></div>
+      </div>
+      <div class="actions">
+        <button type="submit">下发</button>
+        <button type="button" class="secondary" id="refreshBtn">刷新结果</button>
+      </div>
+    </form>
+    <div class="msg" id="message"></div>
+  </section>
+  <section>
+    <h2>全部机器结果</h2>
+    <div id="summary">还没有结果。点「刷新结果」从 results/* 分支拉取。</div>
+    <table>
+      <thead>
+        <tr><th>机器</th><th>任务</th><th>状态</th><th>时间</th><th>命令输出</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+const form = document.getElementById("jobForm");
+const message = document.getElementById("message");
+
+function show(text) { message.textContent = text; }
+
+async function loadDefaults() {
+  const response = await fetch("/api/defaults");
+  const data = await response.json();
+  for (const [key, value] of Object.entries(data)) {
+    if (form.elements[key]) form.elements[key].value = value;
+  }
+}
+
+function render(bundle) {
+  const shards = (bundle && bundle.shards) || [];
+  const summary = (bundle && bundle.summary) || {};
+  document.getElementById("summary").textContent =
+    "机器 " + (summary.machine_count || 0) + " 台，分片 " + (summary.total_shards || shards.length || 0) + " 条";
+  const rows = document.getElementById("rows");
+  rows.innerHTML = "";
+  shards.forEach((shard) => {
+    const tr = document.createElement("tr");
+    const output = (shard.log_tail || shard.notes || "").slice(0, 400);
+    tr.innerHTML = "<td><code>" + (shard.machine_id || "") + "</code></td>"
+      + "<td><code>" + (shard.task_key || "") + "</code></td>"
+      + "<td>" + (shard.status || "") + "</td>"
+      + "<td>" + (shard.updated_at || shard.finished_at || "") + "</td>"
+      + "<td><code>" + output.replace(/</g, "&lt;") + "</code></td>";
+    rows.appendChild(tr);
+  });
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const payload = {
+    job_id: form.elements.job_id.value,
+    machine_id: form.elements.machine_id.value,
+    kind: form.elements.kind.value,
+    command: form.elements.command.value,
+    model: form.elements.model.value,
+    layer: Number(form.elements.layer.value),
+    dataset: form.elements.dataset.value,
+    method: form.elements.method.value,
+    stage: "ping",
+    task_key: "ping"
+  };
+  show("正在下发…");
+  const response = await fetch("/api/jobs", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload)
+  });
+  const data = await response.json();
+  show(response.ok ? ("已推送到 main：" + data.job.job_id) : ("下发失败：" + (data.error || response.status)));
+});
+
+document.getElementById("refreshBtn").addEventListener("click", async () => {
+  show("正在抓取 results/* …");
+  const response = await fetch("/api/results/refresh", {method: "POST"});
+  const data = await response.json();
+  if (!response.ok) {
+    show("刷新失败：" + (data.error || response.status));
+    return;
+  }
+  render(data.results);
+  show("已刷新，分片 " + data.shard_count + " 个。");
+});
+
+loadDefaults().then(() => fetch("/api/results").then((r) => r.json()).then(render));
+</script>
+</body>
+</html>

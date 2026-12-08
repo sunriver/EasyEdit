@@ -1,0 +1,8 @@
+# Local derived artifacts built on Mac (never pushed from GPU servers to avoid merge conflicts)
+data/dashboard_data.js
+data/merged/
+raw_inputs/
+*.tmp
+.DS_Store
+__pycache__/
+*.pyc
