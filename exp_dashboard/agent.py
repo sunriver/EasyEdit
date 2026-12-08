@@ -30,6 +30,15 @@ def utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def git_env():
+    env = os.environ.copy()
+    env.setdefault("GIT_AUTHOR_NAME", "gatesteer-agent")
+    env.setdefault("GIT_AUTHOR_EMAIL", "gatesteer-agent@localhost")
+    env.setdefault("GIT_COMMITTER_NAME", env["GIT_AUTHOR_NAME"])
+    env.setdefault("GIT_COMMITTER_EMAIL", env["GIT_AUTHOR_EMAIL"])
+    return env
+
+
 def run(args, cwd=None, check=True):
     print("[agent]", " ".join(args), flush=True)
     completed = subprocess.run(
@@ -38,6 +47,7 @@ def run(args, cwd=None, check=True):
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
+        env=git_env(),
     )
     if completed.stdout:
         print(completed.stdout.rstrip(), flush=True)
