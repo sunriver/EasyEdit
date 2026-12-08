@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-08T02:37:37Z",
-  "updated_at": "2026-12-08T02:37:37Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-08T02:44:12Z",
+  "finished_at": "2026-12-08T02:44:12Z",
+  "duration_sec": 395,
   "command": "cd examples && ./run_steer_eval_caa.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261208T023248Z_a163b1 kind=ping",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "\u001b[94mremove data from train/eval datasets: L1_8\u001b[0m\n\u001b[91mLoaded results for concept L2_1\u001b[0m\n\u001b[94mremove data from train/eval datasets: L2_1\u001b[0m\n\u001b[91mLoaded results for concept L2_2\u001b[0m\n\u001b[94mremove data from train/eval datasets: L2_2\u001b[0m\n\u001b[91mLoaded results for concept L2_3\u001b[0m\n\u001b[94mremove data from train/eval datasets: L2_3\u001b[0m\n\u001b[91mLoaded results for concept L2_4\u001b[0m\n\u001b[94mremove data from train/eval datasets: L2_4\u001b[0m\n\u001b[91mLoaded results for concept L2_5\u001b[0m\n\u001b[94mremove data from train/eval datasets: L2_5\u001b[0m\n\u001b[91mLoaded results for concept L2_6\u001b[0m\n\u001b[94mremove data from train/eval datasets: L2_6\u001b[0m\n\u001b[91mLoaded results for concept L2_7\u001b[0m\n\u001b[94mremove data from train/eval datasets: L2_7\u001b[0m\n\u001b[91mLoaded results for concept L2_8\u001b[0m\n\u001b[94mremove data from train/eval datasets: L2_8\u001b[0m\n\u001b[91mLoaded results for concept L3_1\u001b[0m\n\u001b[94mremove data from train/eval datasets: L3_1\u001b[0m\n\u001b[91mLoaded results for concept L3_2\u001b[0m\n\u001b[94mremove data from train/eval datasets: L3_2\u001b[0m\n\u001b[91mLoaded results for concept L3_3\u001b[0m\n\u001b[94mremove data from train/eval datasets: L3_3\u001b[0m\n\u001b[91mLoaded results for concept L3_4\u001b[0m\n\u001b[94mremove data from train/eval datasets: L3_4\u001b[0m\n\u001b[91mLoaded results for concept L3_5\u001b[0m\n\u001b[94mremove data from train/eval datasets: L3_5\u001b[0m\n\u001b[91mLoaded results for concept L3_6\u001b[0m\n\u001b[94mremove data from train/eval datasets: L3_6\u001b[0m\n\u001b[91mLoaded results for concept L3_7\u001b[0m\n\u001b[94mremove data from train/eval datasets: L3_7\u001b[0m\n\u001b[91mLoaded results for concept L3_8\u001b[0m\n\u001b[94mremove data from train/eval datasets: L3_8\u001b[0m\n\u001b[91mContinuing generation for remaining 0 concepts...\u001b[0m\nCAA Applier Hyperparameters:\nApplyCAAHyperParams(use_chat_template=True, system_prompt='', dtype='float16', seed=42, model_name_or_path='../hf_models/gemma-2-2b-it', device='cuda:0', use_cache=True, generate_orig_output=False, vllm_enable=False, vllm_gpu_memory_utilization=0.9, vllm_max_model_len=None, vllm_enable_v1_multiprocessing=True, vllm_enforce_eager=True, vllm_tensor_parallel_size=1, vllm_pipeline_parallel_size=1, save_activations=True, enable_thinking=None, alg_name='caa', layers=[20], multipliers=[1], steer_vector_load_dir='vectors/gemma-2-2b-it/SteerEval/personality/f_steer_eval')\n\u001b[92mVector Applier Hparams:\u001b[0m\n {'caa': ApplyCAAHyperParams(use_chat_template=True, system_prompt='', dtype='float16', seed=42, model_name_or_path='../hf_models/gemma-2-2b-it', device='cuda:0', use_cache=True, generate_orig_output=False, vllm_enable=False, vllm_gpu_memory_utilization=0.9, vllm_max_model_len=None, vllm_enable_v1_multiprocessing=True, vllm_enforce_eager=True, vllm_tensor_parallel_size=1, vllm_pipeline_parallel_size=1, save_activations=True, enable_thinking=None, alg_name='caa', layers=[20], multipliers=[1], steer_vector_load_dir='vectors/gemma-2-2b-it/SteerEval/personality/f_steer_eval')}\nSaving all generation results to file...\nAll generate results saved to files: generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/caa/layer_20_multip_1/all_generation_results_valid.json"
 }
