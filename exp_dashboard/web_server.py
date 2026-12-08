@@ -76,8 +76,14 @@ def publish_job(payload):
     relative = path.relative_to(REPO_ROOT).as_posix()
     run_git(["add", "--", relative])
     run_git(["commit", "-m", "dispatch(%s): %s" % (job["machine_id"], job["job_id"]), "--", relative])
-    run_git(["push", "origin", "HEAD:main"])
-    return job
+    last_error = ""
+    for _attempt in range(3):
+        pushed = run_git(["push", "origin", "HEAD:main"], check=False)
+        if pushed.returncode == 0:
+            return job
+        last_error = pushed.stdout.strip()
+        run_git(["pull", "--rebase", "--autostash", "origin", "main"])
+    raise RuntimeError(last_error or "failed to push job to main")
 
 
 def result_refs():
