@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-08T02:16:28Z",
-  "updated_at": "2026-12-08T02:16:28Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-08T02:16:39Z",
+  "finished_at": "2026-12-08T02:16:39Z",
+  "duration_sec": 11,
   "command": "echo gatesteer-ping",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261208T020313Z_3f0b82 kind=ping",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "gatesteer-ping"
 }
