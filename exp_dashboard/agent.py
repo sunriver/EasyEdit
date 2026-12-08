@@ -84,6 +84,28 @@ def shard_relative(machine_id, job_id):
     )
 
 
+def resolve_job(machine_id, worktree, job_id):
+    token = safe_token(job_id, 96)
+    path = JOBS_DIR / ("%s.json" % token)
+    if not path.is_file():
+        print("[agent] job file not found: %s" % token, flush=True)
+        return None
+    try:
+        job = read_json(path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print("[agent] skip unreadable job %s: %s" % (path.name, exc), flush=True)
+        return None
+    if job.get("machine_id") != machine_id or job.get("status") != "pending":
+        print("[agent] skip %s; machine or status does not match" % token, flush=True)
+        return None
+    actual_id = job.get("job_id") or path.stem
+    job["job_id"] = actual_id
+    if (worktree / shard_relative(machine_id, actual_id)).is_file():
+        print("[agent] skip %s; shard already on results branch" % actual_id, flush=True)
+        return None
+    return path, job
+
+
 def find_job(machine_id, worktree):
     if not JOBS_DIR.is_dir():
         return None
@@ -212,19 +234,26 @@ def publish_shard(shard_path, machine_id, message):
     print("[agent] published %s on %s" % (rel, branch), flush=True)
 
 
-def process_one(machine_id):
+def process_one(machine_id, job_id=""):
     pull_main()
     worktree, _branch = ensure_results_worktree(machine_id)
-    path = find_job(machine_id, worktree)
-    if path is None:
-        print("[agent] no pending job for %s" % machine_id, flush=True)
-        return False
-    job = read_json(path)
-    if job.get("machine_id") != machine_id or job.get("status") != "pending":
-        print("[agent] job disappeared before claim: %s" % path.name, flush=True)
-        return False
-    job_id = job.get("job_id") or path.stem
-    job["job_id"] = job_id
+    if job_id:
+        found = resolve_job(machine_id, worktree, job_id)
+        if found is None:
+            return False
+        path, job = found
+        job_id = job["job_id"]
+    else:
+        path = find_job(machine_id, worktree)
+        if path is None:
+            print("[agent] no pending job for %s" % machine_id, flush=True)
+            return False
+        job = read_json(path)
+        if job.get("machine_id") != machine_id or job.get("status") != "pending":
+            print("[agent] job disappeared before claim: %s" % path.name, flush=True)
+            return False
+        job_id = job.get("job_id") or path.stem
+        job["job_id"] = job_id
     print("[agent] claimed %s" % job_id, flush=True)
     running_path = write_shard(job, machine_id, "running")
     publish_shard(running_path, machine_id, "running(%s): %s" % (machine_id, job_id))
@@ -238,17 +267,19 @@ def process_one(machine_id):
 def main():
     parser = argparse.ArgumentParser(description="Claim this machine's GateSteer jobs from origin/main")
     parser.add_argument("--once", action="store_true", help="Pull once, run at most one job, then exit")
+    parser.add_argument("--job-id", default="", help="Run this pending job only, without taking another")
     parser.add_argument("--machine", default=os.environ.get("GATESTEER_MACHINE_ID", ""))
     parser.add_argument("--interval", type=int, default=POLL_SECONDS)
     args = parser.parse_args()
     machine_id = args.machine.strip()
+    job_id = args.job_id.strip()
     if not machine_id:
         print("Set GATESTEER_MACHINE_ID or pass --machine", file=sys.stderr)
         return 2
-    print("[agent] machine=%s once=%s" % (machine_id, args.once), flush=True)
+    print("[agent] machine=%s once=%s job_id=%s" % (machine_id, args.once, job_id), flush=True)
     while True:
         try:
-            process_one(machine_id)
+            process_one(machine_id, job_id)
         except Exception as exc:
             print("[agent] error: %s" % exc, file=sys.stderr, flush=True)
             if args.once:
