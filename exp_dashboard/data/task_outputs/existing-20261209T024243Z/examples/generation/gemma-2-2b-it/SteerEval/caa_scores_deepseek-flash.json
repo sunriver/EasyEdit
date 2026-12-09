@@ -1,0 +1,15 @@
+{
+  "judge": "deepseek-flash",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "base_url": "https://api.deepseek.com",
+  "rows": [
+    {
+      "dir": "generation/gemma-2-2b-it/SteerEval/language_features/f_steer_eval/caa/layer_20_multip_1",
+      "status": "error",
+      "dataset": "language_features",
+      "multiplier": 1,
+      "error": "'all_contents'"
+    }
+  ]
+}
