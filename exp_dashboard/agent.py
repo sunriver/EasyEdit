@@ -154,8 +154,108 @@ def execute_command(job):
     return process.wait(), log_path
 
 
-def write_shard(job, machine_id, status, log_path=None, exit_code=None):
+TASK_OUTPUT_PREFIX = "exp_dashboard/data/task_outputs"
+GENERATION_ROOTS = ("examples/generation", "generation")
+
+
+def generation_file_wanted(path):
+    if path.suffix != ".json" or ".ipynb_checkpoints" in path.parts:
+        return False
+    name = path.name
+    if name == "all_generation_results.json" or name.startswith("all_generation_results_"):
+        return True
+    if name.startswith("tmp_generation_results_"):
+        return True
+    return "scores" in name
+
+
+def generation_index():
+    found = {}
+    for root_name in GENERATION_ROOTS:
+        root = REPO_ROOT / root_name
+        if not root.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(str(root)):
+            dirnames[:] = [item for item in dirnames if item != ".ipynb_checkpoints"]
+            for name in filenames:
+                path = Path(dirpath) / name
+                if not generation_file_wanted(path):
+                    continue
+                relative = path.relative_to(REPO_ROOT).as_posix()
+                if not relative or relative.startswith("/") or ".." in Path(relative).parts:
+                    continue
+                stat = path.stat()
+                found[relative] = (stat.st_size, stat.st_mtime_ns)
+    return found
+
+
+def outputs_already_archived(worktree):
+    listed = run(
+        ["git", "-C", str(worktree), "ls-tree", "-d", "--name-only", "HEAD", TASK_OUTPUT_PREFIX],
+        check=False,
+    )
+    return listed.returncode == 0 and TASK_OUTPUT_PREFIX in listed.stdout.split()
+
+
+def stage_task_outputs(worktree, label, relatives):
+    token = safe_token(label, 96)
+    copied = 0
+    base = worktree / TASK_OUTPUT_PREFIX / token
+    repo_root = REPO_ROOT.resolve()
+    for relative in relatives:
+        source = (REPO_ROOT / relative).resolve()
+        if source != repo_root and repo_root not in source.parents:
+            continue
+        if not source.is_file() or not generation_file_wanted(source):
+            continue
+        destination = base / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        copied += 1
+    if not copied:
+        return ""
+    run(["git", "-C", str(worktree), "add", "-f", "--", "%s/%s" % (TASK_OUTPUT_PREFIX, token)])
+    return token
+
+
+def archive_generations(worktree, branch, machine_id, job_id, before, after):
+    labels = []
+    if not outputs_already_archived(worktree) and before:
+        existing = stage_task_outputs(
+            worktree,
+            "existing-%s" % time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()),
+            sorted(before),
+        )
+        if existing:
+            labels.append(existing)
+    changed = [relative for relative in sorted(after) if before.get(relative) != after[relative]]
+    current = stage_task_outputs(worktree, job_id, changed)
+    if current:
+        labels.append(current)
+    if not labels:
+        print("[agent] no generation files to archive for", job_id, flush=True)
+        return
+    diff = run(
+        ["git", "-C", str(worktree), "diff", "--cached", "--quiet", "--", TASK_OUTPUT_PREFIX],
+        check=False,
+    )
+    if diff.returncode == 0:
+        return
+    run(
+        [
+            "git", "-C", str(worktree), "commit", "-m",
+            "archive(%s): %s" % (machine_id, job_id), "--", TASK_OUTPUT_PREFIX,
+        ]
+    )
+    run(["git", "-C", str(worktree), "push", "origin", "HEAD:%s" % branch])
+    print("[agent] archived %s on %s" % (", ".join(labels), branch), flush=True)
+
+
+def write_shard(job, machine_id, status, log_path=None, exit_code=None, archive_note=""):
     job_id = job.get("job_id") or "job"
+    notes = "job_id=%s kind=%s" % (job_id, job.get("kind", ""))
+    if archive_note:
+        notes = "%s %s" % (notes, archive_note)
     args = [
         sys.executable,
         str(COLLECTOR),
@@ -174,7 +274,7 @@ def write_shard(job, machine_id, status, log_path=None, exit_code=None):
         "--command",
         str(job.get("command") or ""),
         "--notes",
-        "job_id=%s kind=%s" % (job_id, job.get("kind", "")),
+        notes,
     ]
     if exit_code is not None:
         args.extend(["--exit-code", str(exit_code)])
@@ -217,6 +317,51 @@ def ensure_results_worktree(machine_id):
     return worktree, branch
 
 
+def interrupt_other_running(worktree, machine_id, job_id):
+    shard_dir = worktree / "exp_dashboard/data/shards" / safe_token(machine_id, 40)
+    if not shard_dir.is_dir():
+        return []
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    changed = []
+    for path in sorted(shard_dir.glob("*.json")):
+        try:
+            data = read_json(path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print("[agent] skip unreadable shard %s: %s" % (path.name, exc), flush=True)
+            continue
+        if data.get("status") != "running":
+            continue
+        instance = str(data.get("instance_id") or path.stem)
+        if instance == str(job_id):
+            continue
+        data["status"] = "interrupted"
+        data["updated_at"] = now
+        note = "interrupted_by=%s" % job_id
+        notes = str(data.get("notes") or "")
+        if note not in notes.split():
+            data["notes"] = (notes + " " + note).strip()
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        changed.append(path.relative_to(worktree).as_posix())
+    if not changed:
+        return []
+    run(["git", "-C", str(worktree), "add", "--"] + changed)
+    diff = run(
+        ["git", "-C", str(worktree), "diff", "--cached", "--quiet", "--"] + changed,
+        check=False,
+    )
+    if diff.returncode == 0:
+        return []
+    run(
+        [
+            "git", "-C", str(worktree), "commit", "-m",
+            "interrupt(%s): %s" % (machine_id, job_id), "--",
+        ] + changed
+    )
+    run(["git", "-C", str(worktree), "push", "origin", "HEAD:results/%s" % machine_id])
+    print("[agent] interrupted %s" % ", ".join(changed), flush=True)
+    return changed
+
+
 def publish_shard(shard_path, machine_id, message):
     worktree, branch = ensure_results_worktree(machine_id)
     relative = shard_path.relative_to(REPO_ROOT)
@@ -255,11 +400,33 @@ def process_one(machine_id, job_id=""):
         job_id = job.get("job_id") or path.stem
         job["job_id"] = job_id
     print("[agent] claimed %s" % job_id, flush=True)
+    interrupt_other_running(worktree, machine_id, job_id)
     running_path = write_shard(job, machine_id, "running")
     publish_shard(running_path, machine_id, "running(%s): %s" % (machine_id, job_id))
+    before = generation_index()
     exit_code, log_path = execute_command(job)
+    archive_note = ""
+    try:
+        archive_generations(
+            worktree,
+            "results/%s" % machine_id,
+            machine_id,
+            job_id,
+            before,
+            generation_index(),
+        )
+    except Exception as exc:
+        archive_note = "未归档: %s" % exc
+        print("[agent] archive failed: %s" % exc, file=sys.stderr, flush=True)
     status = "completed" if exit_code == 0 else "failed"
-    shard_path = write_shard(job, machine_id, status, log_path=log_path, exit_code=exit_code)
+    shard_path = write_shard(
+        job,
+        machine_id,
+        status,
+        log_path=log_path,
+        exit_code=exit_code,
+        archive_note=archive_note,
+    )
     publish_shard(shard_path, machine_id, "result(%s): %s" % (machine_id, job_id))
     return True
 
