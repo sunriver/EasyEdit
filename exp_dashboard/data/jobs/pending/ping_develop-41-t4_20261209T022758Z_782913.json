@@ -1,0 +1,14 @@
+{
+  "machine_id": "develop-41-t4",
+  "kind": "ping",
+  "command": "cd examples && ./run_steer_eval_caa.sh",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "caa",
+  "stage": "ping",
+  "task_key": "ping",
+  "status": "pending",
+  "created_at": "2026-12-09T02:27:58Z",
+  "job_id": "ping_develop-41-t4_20261209T022758Z_782913"
+}
