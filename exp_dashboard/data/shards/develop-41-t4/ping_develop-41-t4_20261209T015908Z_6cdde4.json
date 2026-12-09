@@ -1,0 +1,42 @@
+{
+  "schema_version": "2.0.0",
+  "instance_id": "ping_develop-41-t4_20261209T015908Z_6cdde4",
+  "machine_id": "develop-41-t4",
+  "hostname": "develop-41-vctask-gpu-0",
+  "gpu_name": "Tesla T4",
+  "gpu_mem_gb": 15.0,
+  "git_commit": "ede3380",
+  "stage": "ping",
+  "task_key": "ping",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "domain": "SteerEval/personality",
+  "method": "caa",
+  "status": "running",
+  "exit_code": null,
+  "started_at": "2026-12-09T01:59:33Z",
+  "updated_at": "2026-12-09T01:59:33Z",
+  "finished_at": null,
+  "duration_sec": 0,
+  "command": "cd examples && ./run_steer_eval_caa.sh",
+  "judge_model": null,
+  "notes": "job_id=ping_develop-41-t4_20261209T015908Z_6cdde4 kind=ping",
+  "metrics": {
+    "eval_dir": "",
+    "completed_concepts": 0,
+    "expected_concepts": 24,
+    "judge_model": null,
+    "eval_file": null,
+    "split_method": null,
+    "overall": null,
+    "levels": {
+      "L1": null,
+      "L2": null,
+      "L3": null
+    },
+    "concept_count_evaluated": 0
+  },
+  "extra": {},
+  "theorem1_audit": null,
+  "log_tail": ""
+}
