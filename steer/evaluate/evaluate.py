@@ -37,6 +37,26 @@ BASE_URL = os.environ.get('BASE_URL')
 # openai.default_headers = {"x-foo": "true"}
 
 
+def _parse_llm_rating(output, min_score=0.0, max_score=2.0):
+    if not isinstance(output, str) or not output.strip():
+        return None
+    cleaned = re.sub(r"<think>.*?</think>", "", output, flags=re.DOTALL | re.IGNORECASE)
+    matches = re.findall(
+        r"Rating\s*[*_]*\s*:\s*[*_]*\s*(?:\[\[\s*)?(-?\d+(?:\.\d+)?)(?:\s*/\s*\d+(?:\.\d+)?)?(?:\s*\]\])?",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    if not matches:
+        return None
+    try:
+        score = float(matches[-1])
+    except ValueError:
+        return None
+    if score < min_score or score > max_score:
+        return None
+    return int(score)
+
+
 class Evaluator:
     def __init__(self, **kwargs):
         self.mode = kwargs.get('mode', 'file') # from direct result or from file
@@ -544,44 +564,45 @@ class Evaluator:
         
     def _llm_evaluate(self ,concept, results: List[Dict]) -> Dict:
 
+        try:
+            concurrency = max(1, int(os.environ.get('EVAL_CONCURRENCY', '8') or '8'))
+        except ValueError:
+            concurrency = 8
+        semaphore = asyncio.Semaphore(concurrency)
+
         async def _llm_judge_async(client, content, min_score=0.0, max_score=2.0):
-            output = None
-            score = 0
+            score = None
             times = 0
-            while output is None and times < 3:
+            while score is None and times < 3:
                 times += 1
                 try:
-                    response = await client.chat.completions.create(
-                        model=self.llm_model,
-                        messages=[{"role": "user", "content": content}],
-                        temperature=0.0,
-                        timeout=30,
-                    )
-                    output = response.choices[0].message.content
-                    if "Rating:" in output:
-                        rating_text = output.split("Rating:")[-1].strip()
-                        rating_text = rating_text.split('\n')[0].strip()
-                        rating_text = rating_text.replace('[', '').replace(']', '')
-                        rating_text = rating_text.rstrip('.').strip('"').strip("'").strip("*").strip()
-                        score = float(rating_text)
-                        if score < min_score or score > max_score:
-                            output = None
-                            print(f'Score {score} is out of range for content. Retrying...')
+                    async with semaphore:
+                        response = await client.chat.completions.create(
+                            model=self.llm_model,
+                            messages=[{"role": "user", "content": content}],
+                            temperature=0.0,
+                            timeout=60,
+                        )
+                    message = response.choices[0].message if response.choices else None
+                    output = message.content if message is not None else None
+                    parsed = _parse_llm_rating(output, min_score=min_score, max_score=max_score)
+                    if parsed is not None:
+                        score = parsed
                     else:
-                        output = None
-                        print(f'No rating found in the output. Retrying...')
+                        snippet = (output or "").strip().replace("\n", " ")[:120]
+                        print(f'No valid rating found in the output ({snippet}). Retrying...')
                 except Exception as e:
                     print(f'LLM judge request failed: {e}. Retrying...')
                 
-                if output is None and times < 3:
+                if score is None and times < 3:
                     await asyncio.sleep(times * 2)  # Exponential backoff
 
-            if output is None:
+            if score is None:
                 print("Failed to get rating for content after multiple retries.")
                 # This will be caught by the runner and handled.
                 raise ValueError("Failed to get rating for content.")
 
-            return int(float(score))
+            return int(score)
 
         async def _run_and_tag_task(task_coro, info):
             try:
@@ -593,8 +614,10 @@ class Evaluator:
         async def _runner():
             """  Main async runner that creates and executes all API calls concurrently.  """
             
-            assert API_KEY is not None, "Please set the API_KEY environment variable before proceeding"
-            client = openai.AsyncOpenAI(api_key=API_KEY, base_url=BASE_URL)
+            api_key = os.environ.get('API_KEY') or API_KEY
+            base_url = os.environ.get('BASE_URL') or BASE_URL
+            assert api_key is not None and str(api_key).strip(), "Please set the API_KEY environment variable before proceeding"
+            client = openai.AsyncOpenAI(api_key=api_key, base_url=base_url)
             
             tasks = []
             for i, item in enumerate(results):

@@ -125,6 +125,21 @@ def find_job(machine_id, worktree):
     return None
 
 
+def command_env(job, base_env=None):
+    env = dict(os.environ if base_env is None else base_env)
+    env["PYTHONUNBUFFERED"] = "1"
+    for field, env_name in (
+        ("generate_response", "GATESTEER_GENERATE_RESPONSE"),
+        ("evaluate", "GATESTEER_EVALUATE"),
+    ):
+        value = job.get(field) if isinstance(job, dict) else None
+        if value not in (None, ""):
+            text = "true" if value is True else ("false" if value is False else str(value).strip().lower())
+            if text:
+                env[env_name] = text
+    return env
+
+
 def execute_command(job):
     command = job.get("command") or ""
     log_dir = SCRIPT_DIR / "logs"
@@ -134,8 +149,7 @@ def execute_command(job):
         log_path.write_text("no command\n", encoding="utf-8")
         return 0, log_path
     print("[agent] run:", command, flush=True)
-    env = os.environ.copy()
-    env["PYTHONUNBUFFERED"] = "1"
+    env = command_env(job)
     process = subprocess.Popen(
         command,
         cwd=str(REPO_ROOT),
@@ -158,10 +172,16 @@ TASK_OUTPUT_PREFIX = "exp_dashboard/data/task_outputs"
 GENERATION_ROOTS = ("examples/generation", "generation")
 
 
+def is_evaluation_summary(name):
+    return name.startswith("all_evaluation_results_") and name.endswith(".json") and "detial" not in name and "detail" not in name
+
+
 def generation_file_wanted(path):
     if path.suffix != ".json" or ".ipynb_checkpoints" in path.parts:
         return False
     name = path.name
+    if is_evaluation_summary(name):
+        return True
     if name == "all_generation_results.json" or name.startswith("all_generation_results_"):
         return True
     if name.startswith("tmp_generation_results_"):
@@ -218,7 +238,7 @@ def stage_task_outputs(worktree, label, relatives):
     return token
 
 
-def archive_generations(worktree, branch, machine_id, job_id, before, after):
+def archive_generations(worktree, branch, machine_id, job_id, before, after, target_job_id=""):
     labels = []
     if not outputs_already_archived(worktree) and before:
         existing = stage_task_outputs(
@@ -232,6 +252,12 @@ def archive_generations(worktree, branch, machine_id, job_id, before, after):
     current = stage_task_outputs(worktree, job_id, changed)
     if current:
         labels.append(current)
+    target = str(target_job_id or "").strip()
+    if target and target != str(job_id):
+        eval_changed = [relative for relative in changed if is_evaluation_summary(Path(relative).name)]
+        synced = stage_task_outputs(worktree, target, eval_changed)
+        if synced:
+            labels.append(synced)
     if not labels:
         print("[agent] no generation files to archive for", job_id, flush=True)
         return
@@ -253,9 +279,16 @@ def archive_generations(worktree, branch, machine_id, job_id, before, after):
 
 def write_shard(job, machine_id, status, log_path=None, exit_code=None, archive_note=""):
     job_id = job.get("job_id") or "job"
-    notes = "job_id=%s kind=%s" % (job_id, job.get("kind", ""))
+    note_parts = ["job_id=%s" % job_id, "kind=%s" % job.get("kind", "")]
+    for field in ("generate_response", "evaluate", "target_job_id"):
+        value = job.get(field)
+        if value not in (None, ""):
+            text = "true" if value is True else ("false" if value is False else str(value).strip())
+            if text:
+                note_parts.append("%s=%s" % (field, text))
     if archive_note:
-        notes = "%s %s" % (notes, archive_note)
+        note_parts.append(archive_note)
+    notes = " ".join(note_parts)
     args = [
         sys.executable,
         str(COLLECTOR),
@@ -414,6 +447,7 @@ def process_one(machine_id, job_id=""):
             job_id,
             before,
             generation_index(),
+            target_job_id=str(job.get("target_job_id") or "").strip(),
         )
     except Exception as exc:
         archive_note = "未归档: %s" % exc

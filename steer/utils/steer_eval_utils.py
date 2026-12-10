@@ -117,10 +117,32 @@ def process_orig(load_path):
     return all_generation_results
   
 
-def evaluate_steer_eval( model , save_path, suffix=''):
+def resolve_generation_file(save_path, suffix='', generation_file=None):
+    if generation_file and os.path.exists(generation_file):
+        return generation_file
+    if suffix == 'valid':
+        candidates = [f"{save_path}/all_generation_results_valid.json"]
+    elif suffix:
+        candidates = [
+            f"{save_path}/all_generation_results_{suffix}.json",
+            f"{save_path}/all_generation_results.json",
+        ]
+    else:
+        candidates = [
+            f"{save_path}/all_generation_results_generation.json",
+            f"{save_path}/all_generation_results.json",
+            f"{save_path}/all_generation_results_test.json",
+        ]
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return candidate
+    return candidates[0]
 
-    print(f"Loading all generation results from file {save_path}...")
-    generation_file_path = f"{save_path}/all_generation_results.json"
+
+def evaluate_steer_eval( model , save_path, suffix='', generation_file=None):
+
+    generation_file_path = resolve_generation_file(save_path, suffix=suffix, generation_file=generation_file)
+    print(f"Loading all generation results from file {generation_file_path}...")
     with open(generation_file_path, "r", encoding="utf-8") as f:
         all_generation_results = json.load(f)
 
