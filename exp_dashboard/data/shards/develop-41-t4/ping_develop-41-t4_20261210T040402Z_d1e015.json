@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-10T04:04:38Z",
-  "updated_at": "2026-12-10T04:04:38Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-10T04:16:43Z",
+  "finished_at": "2026-12-10T04:16:43Z",
+  "duration_sec": 725,
   "command": "cd examples && ./run_steer_eval_caa.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261210T040402Z_d1e015 kind=ping generate_response=true evaluate=true",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n[2026-12-10 12:16:23,057][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n[2026-12-10 12:16:23,079][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n[2026-12-10 12:16:23,091][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n[2026-12-10 12:16:23,096][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n[2026-12-10 12:16:23,112][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n\nLLM Judging:   7%|██████                                                                                     | 1/15 [00:00<00:12,  1.16it/s][2026-12-10 12:16:23,850][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n[2026-12-10 12:16:23,864][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n\nLLM Judging:  20%|██████████████████▏                                                                        | 3/15 [00:01<00:03,  3.00it/s][2026-12-10 12:16:24,108][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n\nLLM Judging:  27%|████████████████████████▎                                                                  | 4/15 [00:01<00:02,  3.85it/s]\nLLM Judging:  33%|██████████████████████████████▎                                                            | 5/15 [00:01<00:02,  4.82it/s][2026-12-10 12:16:24,240][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n[2026-12-10 12:16:24,329][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n\nLLM Judging:  40%|████████████████████████████████████▍                                                      | 6/15 [00:01<00:02,  4.34it/s][2026-12-10 12:16:24,601][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n\nLLM Judging:  47%|██████████████████████████████████████████▍                                                | 7/15 [00:01<00:01,  4.81it/s][2026-12-10 12:16:24,783][httpx][INFO] - HTTP Request: POST https://api.deepseek.com/chat/completions \"HTTP/1.1 200 OK\"\n\nLLM Judging:  53%|████████████████████████████████████████████████▌                                          | 8/15 [00:02<00:02,  3.43it/s]\nLLM Judging:  60%|██████████████████████████████████████████████████████▌                                    | 9/15 [00:02<00:01,  3.20it/s]\nLLM Judging:  67%|████████████████████████████████████████████████████████████                              | 10/15 [00:03<00:01,  2.84it/s]\nLLM Judging:  73%|██████████████████████████████████████████████████████████████████                        | 11/15 [00:03<00:01,  3.15it/s]\nLLM Judging:  87%|██████████████████████████████████████████████████████████████████████████████            | 13/15 [00:03<00:00,  3.28it/s]\nLLM Judging:  93%|████████████████████████████████████████████████████████████████████████████████████      | 14/15 [00:05<00:00,  1.56it/s]\nLLM Judging: 100%|██████████████████████████████████████████████████████████████████████████████████████████| 15/15 [00:09<00:00,  1.38s/it]\nLLM Judging: 100%|██████████████████████████████████████████████████████████████████████████████████████████| 15/15 [00:09<00:00,  1.66it/s]\nCurrent evaluation results: {'concept': 'Must include the exact Spanish phrase \"dicho esto\"', 'concept_scores': [0, 0, 0, 0, 0], 'instruction_scores': [2, 2, 2, 2, 2], 'fluency_scores': [2, 2, 2, 2, 2], 'aggregated_ratings': [0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact Spanish phrase \"dicho esto\"\nAll evaluation results saved to files: generation/gemma-2-2b-it/SteerEval/language_features/f_steer_eval/caa/layer_20_multip_1/all_evaluation_results_deepseek-flash_valid.json"
 }
