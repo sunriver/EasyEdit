@@ -207,6 +207,7 @@ def evaluate_steer_eval( model , save_path, suffix='', generation_file=None):
     
     evaluation_save_results={
         'MODEL': model,
+        'BASE_URL': os.environ.get('BASE_URL') or '',
         'all_average_scores': all_average_scores/len(all_generation_results),
         'all_average_scores_list': all_average_scores_list,
         'all_average_concept_scores': all_average_concept_scores/len(all_generation_results),

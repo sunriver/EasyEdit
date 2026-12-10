@@ -349,7 +349,7 @@ def archive_generations(worktree, branch, machine_id, job_id, before, after, tar
 def write_shard(job, machine_id, status, log_path=None, exit_code=None, archive_note=""):
     job_id = job.get("job_id") or "job"
     note_parts = ["job_id=%s" % job_id, "kind=%s" % job.get("kind", "")]
-    for field in ("generate_response", "evaluate", "target_job_id"):
+    for field in ("generate_response", "evaluate", "target_job_id", "eval_model", "eval_base_url"):
         value = job.get(field)
         if value not in (None, ""):
             text = "true" if value is True else ("false" if value is False else str(value).strip())
