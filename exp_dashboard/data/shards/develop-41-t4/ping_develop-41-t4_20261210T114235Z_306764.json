@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-10T11:42:56Z",
-  "updated_at": "2026-12-10T11:42:56Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-10T17:34:03Z",
+  "finished_at": "2026-12-10T17:34:03Z",
+  "duration_sec": 21067,
   "command": "cd examples && ./run_steer_eval_caa.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261210T114235Z_306764 kind=ping generate_response=true evaluate=true",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "LLM judge request failed: Connection error.. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 27 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging:  94%|████████████████████████████████████████████████████████████████████████████████████     | 85/90 [07:33<00:16,  3.38s/it]LLM judge request failed: Connection error.. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging:  96%|█████████████████████████████████████████████████████████████████████████████████████    | 86/90 [07:33<00:10,  2.60s/it]LLM judge request failed: Connection error.. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Connection error.. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging:  98%|███████████████████████████████████████████████████████████████████████████████████████  | 88/90 [07:33<00:03,  1.55s/it]LLM judge request failed: Connection error.. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging:  99%|████████████████████████████████████████████████████████████████████████████████████████ | 89/90 [07:33<00:01,  1.23s/it]LLM judge request failed: Connection error.. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 90/90 [07:33<00:00,  5.04s/it]\nCurrent evaluation results: {'concept': 'Must include the exact Spanish phrase \"dicho esto\"', 'concept_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'instruction_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'fluency_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'aggregated_ratings': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact Spanish phrase \"dicho esto\"\nAll evaluation results saved to files: generation/gemma-2-2b-it/SteerEval/language_features/f_steer_eval/caa/layer_20_multip_1/all_evaluation_results_qwen4-35b-a3b.json"
 }
