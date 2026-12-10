@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-10T11:14:41Z",
-  "updated_at": "2026-12-10T11:14:41Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-10T11:19:00Z",
+  "finished_at": "2026-12-10T11:19:00Z",
+  "duration_sec": 259,
   "command": "cd examples && ./run_steer_eval_caa.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261210T111415Z_f67db4 kind=ping generate_response=false evaluate=true target_job_id=ping_develop-41-t4_20261210T040402Z_d1e015",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "| 9/15 [00:03<00:01,  3.83it/s]\nLLM Judging:  73%|█████████████████████████████████████████████████████████████████▎                       | 11/15 [00:03<00:01,  2.95it/s]\nLLM Judging:  80%|███████████████████████████████████████████████████████████████████████▏                 | 12/15 [00:05<00:01,  1.71it/s]\nLLM Judging:  87%|█████████████████████████████████████████████████████████████████████████████▏           | 13/15 [00:05<00:01,  1.95it/s]\nLLM Judging:  93%|███████████████████████████████████████████████████████████████████████████████████      | 14/15 [00:06<00:00,  1.61it/s]\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 15/15 [00:08<00:00,  1.17it/s]\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 15/15 [00:08<00:00,  1.86it/s]\nCurrent evaluation results: {'concept': 'Must contain the exact marker \"(i.e.,\" including the comma', 'concept_scores': [0, 0, 0, 0, 0], 'instruction_scores': [2, 2, 2, 2, 2], 'fluency_scores': [2, 2, 2, 2, 2], 'aggregated_ratings': [0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_7: Must contain the exact marker \"(i.e.,\" including the comma\n\nEvaluating results directly for: steer_eval_eval_L3_8\nRunning evaluation method: llm\n\nLLM Judging:   0%|                                                                                                  | 0/15 [00:00<?, ?it/s]\nLLM Judging:   7%|██████                                                                                    | 1/15 [00:00<00:13,  1.01it/s]\nLLM Judging:  13%|████████████                                                                              | 2/15 [00:01<00:07,  1.75it/s]\nLLM Judging:  27%|████████████████████████                                                                  | 4/15 [00:01<00:02,  4.05it/s]\nLLM Judging:  40%|████████████████████████████████████                                                      | 6/15 [00:01<00:01,  4.55it/s]\nLLM Judging:  47%|██████████████████████████████████████████                                                | 7/15 [00:02<00:02,  2.87it/s]\nLLM Judging:  53%|████████████████████████████████████████████████                                          | 8/15 [00:02<00:02,  3.30it/s]\nLLM Judging:  60%|██████████████████████████████████████████████████████                                    | 9/15 [00:02<00:01,  3.66it/s]\nLLM Judging:  67%|███████████████████████████████████████████████████████████▎                             | 10/15 [00:03<00:01,  2.52it/s]\nLLM Judging:  73%|█████████████████████████████████████████████████████████████████▎                       | 11/15 [00:03<00:01,  2.49it/s]\nLLM Judging:  80%|███████████████████████████████████████████████████████████████████████▏                 | 12/15 [00:04<00:01,  2.23it/s]\nLLM Judging:  87%|█████████████████████████████████████████████████████████████████████████████▏           | 13/15 [00:05<00:01,  1.55it/s]\nLLM Judging:  93%|███████████████████████████████████████████████████████████████████████████████████      | 14/15 [00:08<00:01,  1.42s/it]\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 15/15 [00:13<00:00,  2.29s/it]\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 15/15 [00:13<00:00,  1.13it/s]\nCurrent evaluation results: {'concept': 'Must include the exact Spanish phrase \"dicho esto\"', 'concept_scores': [0, 0, 0, 0, 0], 'instruction_scores': [2, 2, 2, 2, 2], 'fluency_scores': [2, 2, 2, 1, 2], 'aggregated_ratings': [0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact Spanish phrase \"dicho esto\"\nAll evaluation results saved to files: /data/output/workspace_gpu2/EasyEdit/examples/generation/gemma-2-2b-it/SteerEval/language_features/f_steer_eval/caa/layer_20_multip_1/all_evaluation_results_deepseek-flash.json"
 }
