@@ -4,7 +4,7 @@
 #   - 模型、层数、数据集、倍率等实验参数全部以本脚本内配置为准。
 #   - 仅通过以下外部环境变量（由网页下发或手动传入）控制生成与评分开关：
 #       GATESTEER_GENERATE_RESPONSE: true（默认，新任务跑向量+文本生成）/ false（已完成任务跳过生成）
-#       GATESTEER_EVALUATE:          false（默认，不评分）/ true（启用 LLM 裁判评分，需已配置 API_KEY 与 BASE_URL）
+#       GATESTEER_EVALUATE:          false（默认，不评分）/ true（只对测试集文本启用 LLM 裁判评分，不评验证集；需已配置 API_KEY 与 BASE_URL）
 #       GATESTEER_EVAL_DIRS:         可选，已完成任务单独评分时传入的实际目录列表（以 : 分隔，相对仓库根目录），
 #                                    传入后直接对这些真实目录评分，不再按本脚本固定路径拼接。
 cd "$(dirname "$0")"
@@ -74,11 +74,12 @@ extract_vector() {
     run_steer "${dataset}" true false false 0 test
 }
 
-# 阶段 B：新任务生成验证集回复，并按 evaluate 开关决定是否立即评分
+# 阶段 B：新任务先生成验证集（不评分），再生成测试集；评分开关只作用在测试集
 generate_and_maybe_eval() {
     local dataset="$1"
     local multip="$2"
-    run_steer "${dataset}" false true "${evaluate}" "${multip}" valid
+    run_steer "${dataset}" false true false "${multip}" valid || return $?
+    run_steer "${dataset}" false true "${evaluate}" "${multip}" test
 }
 
 # 解析传入的待评分目录（支持绝对路径、相对仓库根目录路径、相对 examples/ 路径）
@@ -98,54 +99,37 @@ resolve_eval_dir() {
     esac
 }
 
-# 直接按给定真实目录调用已有 evaluate_steer_eval（不依赖本脚本固定 model/dataset/method/layer/multip）
+# 直接按给定真实目录调用已有 evaluate_steer_eval，只评测试集，不评验证集
 eval_dir_outputs() {
     local out_dir="$1"
-    local ran_any=false
-
-    if [ -f "${out_dir}/all_generation_results_valid.json" ]; then
-        ran_any=true
-        echo "[run_steer_eval_caa] eval valid: ${out_dir} (model=${eval_model})"
-        "${python_bin}" -c \
-            'import sys; from steer.utils.steer_eval_utils import evaluate_steer_eval; evaluate_steer_eval(sys.argv[1], sys.argv[2], suffix=sys.argv[3])' \
-            "${eval_model}" "${out_dir}" "valid" || return $?
-    fi
 
     if [ -f "${out_dir}/all_generation_results.json" ] \
         || [ -f "${out_dir}/all_generation_results_generation.json" ] \
         || [ -f "${out_dir}/all_generation_results_test.json" ]; then
-        ran_any=true
         echo "[run_steer_eval_caa] eval test: ${out_dir} (model=${eval_model})"
         "${python_bin}" -c \
             'import sys; from steer.utils.steer_eval_utils import evaluate_steer_eval; evaluate_steer_eval(sys.argv[1], sys.argv[2], suffix=sys.argv[3])' \
             "${eval_model}" "${out_dir}" "" || return $?
+        return 0
     fi
 
-    if [ "${ran_any}" = "false" ]; then
-        echo "[run_steer_eval_caa] skip eval: no generation JSON under ${out_dir}"
-    fi
+    echo "[run_steer_eval_caa] skip eval: no test generation JSON under ${out_dir}"
 }
 
-# 阶段 C（兜底）：未传 GATESTEER_EVAL_DIRS 时，按本脚本默认配置拼目录单独评分
+# 阶段 C（兜底）：未传 GATESTEER_EVAL_DIRS 时，按本脚本默认目录只评测试集
 eval_existing_outputs() {
     local dataset="$1"
     local multip="$2"
     local out_dir="generation/${model}/SteerEval/${dataset}/${gen_out_path}/caa/layer_${layers}_multip_${multip}"
-    local ran_any=false
 
-    if [ -f "${out_dir}/all_generation_results_valid.json" ]; then
-        ran_any=true
-        run_steer "${dataset}" false false true "${multip}" valid || return $?
-    fi
-
-    if [ -f "${out_dir}/all_generation_results.json" ] || [ -f "${out_dir}/all_generation_results_generation.json" ]; then
-        ran_any=true
+    if [ -f "${out_dir}/all_generation_results.json" ] \
+        || [ -f "${out_dir}/all_generation_results_generation.json" ] \
+        || [ -f "${out_dir}/all_generation_results_test.json" ]; then
         run_steer "${dataset}" false false true "${multip}" test || return $?
+        return 0
     fi
 
-    if [ "${ran_any}" = "false" ]; then
-        echo "[run_steer_eval_caa] skip eval: no generation JSON under ${out_dir}"
-    fi
+    echo "[run_steer_eval_caa] skip eval: no test generation JSON under ${out_dir}"
 }
 
 # =========================
