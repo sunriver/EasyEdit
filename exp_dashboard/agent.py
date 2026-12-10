@@ -125,6 +125,31 @@ def find_job(machine_id, worktree):
     return None
 
 
+def normalize_eval_dirs(raw):
+    if not isinstance(raw, (list, tuple)):
+        return []
+    cleaned = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        path = item.strip().rstrip("/")
+        if not path:
+            continue
+        if (
+            path.startswith("/")
+            or "\\" in path
+            or ":" in path
+            or any(ch in path for ch in ("\n", "\r", "\0"))
+            or any(part in ("", ".", "..") for part in path.split("/"))
+        ):
+            continue
+        if path not in seen:
+            seen.add(path)
+            cleaned.append(path)
+    return cleaned
+
+
 def command_env(job, base_env=None):
     env = dict(os.environ if base_env is None else base_env)
     env["PYTHONUNBUFFERED"] = "1"
@@ -137,7 +162,51 @@ def command_env(job, base_env=None):
             text = "true" if value is True else ("false" if value is False else str(value).strip().lower())
             if text:
                 env[env_name] = text
+    eval_dirs = normalize_eval_dirs(job.get("eval_dirs") if isinstance(job, dict) else None)
+    if eval_dirs:
+        env["GATESTEER_EVAL_DIRS"] = ":".join(eval_dirs)
     return env
+
+
+def restore_eval_dirs(worktree, job):
+    eval_dirs = normalize_eval_dirs(job.get("eval_dirs") if isinstance(job, dict) else None)
+    target = str((job.get("target_job_id") if isinstance(job, dict) else "") or "").strip()
+    if not eval_dirs or not target:
+        return 0
+    token = safe_token(target, 96)
+    repo_root = REPO_ROOT.resolve()
+    restored = 0
+    for rel_dir in eval_dirs:
+        dest_dir = (REPO_ROOT / rel_dir).resolve()
+        if dest_dir != repo_root and repo_root not in dest_dir.parents:
+            continue
+        has_local = dest_dir.is_dir() and any(
+            (dest_dir / name).is_file()
+            for name in (
+                "all_generation_results_valid.json",
+                "all_generation_results.json",
+                "all_generation_results_generation.json",
+            )
+        )
+        if has_local:
+            continue
+        src_dir = worktree / TASK_OUTPUT_PREFIX / token / rel_dir
+        if not src_dir.is_dir():
+            continue
+        copied_here = 0
+        for item in sorted(src_dir.iterdir()):
+            if not item.is_file():
+                continue
+            if item.name == "all_generation_results.json" or (
+                item.name.startswith("all_generation_results_") and item.name.endswith(".json")
+            ):
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item, dest_dir / item.name)
+                copied_here += 1
+        if copied_here:
+            restored += copied_here
+            print("[agent] restored %d archived generation file(s) to %s" % (copied_here, rel_dir), flush=True)
+    return restored
 
 
 def execute_command(job):
@@ -436,6 +505,7 @@ def process_one(machine_id, job_id=""):
     interrupt_other_running(worktree, machine_id, job_id)
     running_path = write_shard(job, machine_id, "running")
     publish_shard(running_path, machine_id, "running(%s): %s" % (machine_id, job_id))
+    restore_eval_dirs(worktree, job)
     before = generation_index()
     exit_code, log_path = execute_command(job)
     archive_note = ""
