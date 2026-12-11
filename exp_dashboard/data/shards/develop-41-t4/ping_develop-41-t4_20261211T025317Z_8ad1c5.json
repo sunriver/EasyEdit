@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-11T02:53:43Z",
-  "updated_at": "2026-12-11T02:53:43Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-11T03:06:07Z",
+  "finished_at": "2026-12-11T03:06:07Z",
+  "duration_sec": 744,
   "command": "cd examples && ./run_steer_eval_caa.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261211T025317Z_8ad1c5 kind=ping generate_response=false evaluate=true target_job_id=ping_develop-41-t4_20261210T114235Z_306764 eval_model=qwen4-35b-a3b eval_base_url=https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "led: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': '6d439a33-b6c6-944b-b59c-5820a6af8d3b'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': 'b90c9efb-c322-9410-ad2b-11b84c490381'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': '6c21bd52-979e-9889-832b-f3e615eb18c9'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging:  98%|████████████████████████████████████████████████████████████████████████████████████████  | 88/90 [00:08<00:00, 43.81it/s]LLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': '99fcc897-d1fe-91d0-995a-398bf544ccdf'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': '0a5f6a27-1778-9ae2-bca3-aea68dbf6c11'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging: 100%|██████████████████████████████████████████████████████████████████████████████████████████| 90/90 [00:08<00:00, 10.71it/s]\nCurrent evaluation results: {'concept': 'Must include the exact Spanish phrase \"dicho esto\"', 'concept_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'instruction_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'fluency_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'aggregated_ratings': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact Spanish phrase \"dicho esto\"\nAll evaluation results saved to files: /data/output/workspace_gpu2/EasyEdit/examples/generation/gemma-2-2b-it/SteerEval/language_features/f_steer_eval/caa/layer_20_multip_1/all_evaluation_results_qwen4-35b-a3b.json"
 }
