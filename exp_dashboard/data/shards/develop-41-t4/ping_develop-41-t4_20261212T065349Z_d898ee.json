@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-12T06:54:10Z",
-  "updated_at": "2026-12-12T06:54:10Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-12T07:09:40Z",
+  "finished_at": "2026-12-12T07:09:40Z",
+  "duration_sec": 930,
   "command": "cd examples && ./run_steer_eval_caa.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261212T065349Z_d898ee kind=ping generate_response=false evaluate=true target_job_id=ping_develop-41-t4_20261212T062401Z_aa7965 eval_model=deepseek-v4.1-flash eval_base_url=https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "httpx][INFO] - HTTP Request: POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions \"HTTP/1.1 403 Forbidden\"\nA task for item 28 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': 'c11c8684-d110-9390-b7e7-3a4f3b4175e0'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n[2026-12-12 15:09:30,543][httpx][INFO] - HTTP Request: POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions \"HTTP/1.1 403 Forbidden\"\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': 'ce713406-9425-92dd-822a-945d7d983ef7'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n[2026-12-12 15:09:30,568][httpx][INFO] - HTTP Request: POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions \"HTTP/1.1 403 Forbidden\"\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': '88a905e3-0c36-9bd3-8324-4ce44586cd54'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n[2026-12-12 15:09:30,571][httpx][INFO] - HTTP Request: POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions \"HTTP/1.1 403 Forbidden\"\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}, 'request_id': 'caefc542-5b28-9e02-8241-4aacd5badc84'}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 90/90 [00:08<00:00, 10.75it/s]\nCurrent evaluation results: {'concept': 'Must include the exact Spanish phrase \"dicho esto\"', 'concept_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'instruction_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'fluency_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'aggregated_ratings': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact Spanish phrase \"dicho esto\"\nAll evaluation results saved to files: generation/gemma-2-2b-it/SteerEval/language_features/f_steer_eval/caa/layer_20_multip_1/all_evaluation_results_deepseek-v4.1-flash.json"
 }
