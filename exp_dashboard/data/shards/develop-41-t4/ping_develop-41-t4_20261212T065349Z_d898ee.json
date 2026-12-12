@@ -1,0 +1,42 @@
+{
+  "schema_version": "2.0.0",
+  "instance_id": "ping_develop-41-t4_20261212T065349Z_d898ee",
+  "machine_id": "develop-41-t4",
+  "hostname": "develop-41-vctask-gpu-0",
+  "gpu_name": "Tesla T4",
+  "gpu_mem_gb": 15.0,
+  "git_commit": "9bff427",
+  "stage": "ping",
+  "task_key": "ping",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "domain": "SteerEval/personality",
+  "method": "caa",
+  "status": "running",
+  "exit_code": null,
+  "started_at": "2026-12-12T06:54:10Z",
+  "updated_at": "2026-12-12T06:54:10Z",
+  "finished_at": null,
+  "duration_sec": 0,
+  "command": "cd examples && ./run_steer_eval_caa.sh",
+  "judge_model": null,
+  "notes": "job_id=ping_develop-41-t4_20261212T065349Z_d898ee kind=ping generate_response=false evaluate=true target_job_id=ping_develop-41-t4_20261212T062401Z_aa7965 eval_model=deepseek-v4.1-flash eval_base_url=https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "metrics": {
+    "eval_dir": "",
+    "completed_concepts": 0,
+    "expected_concepts": 24,
+    "judge_model": null,
+    "eval_file": null,
+    "split_method": null,
+    "overall": null,
+    "levels": {
+      "L1": null,
+      "L2": null,
+      "L3": null
+    },
+    "concept_count_evaluated": 0
+  },
+  "extra": {},
+  "theorem1_audit": null,
+  "log_tail": ""
+}
