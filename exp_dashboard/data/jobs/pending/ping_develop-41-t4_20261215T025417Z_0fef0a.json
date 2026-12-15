@@ -1,0 +1,19 @@
+{
+  "machine_id": "develop-41-t4",
+  "kind": "ping",
+  "command": "cd examples && ./run_steer_eval_reps.sh",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "reps",
+  "multiplier": 1,
+  "stage": "ping",
+  "task_key": "ping",
+  "generate_response": "true",
+  "evaluate": "false",
+  "status": "pending",
+  "created_at": "2026-12-15T02:54:16Z",
+  "job_id": "ping_develop-41-t4_20261215T025417Z_0fef0a",
+  "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T025417Z_0fef0a/generate_reps.yaml",
+  "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T025417Z_0fef0a/apply_reps.yaml"
+}
