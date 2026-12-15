@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-15T00:53:46Z",
-  "updated_at": "2026-12-15T00:53:46Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-15T00:53:58Z",
+  "finished_at": "2026-12-15T00:53:58Z",
+  "duration_sec": 12,
   "command": "cd examples && ./steer_eval.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261215T005318Z_b03113 kind=ping generate_response=true evaluate=false",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "--------------------------------\nGPU ID:          0\nvLLM Enable:     false\nModel:           gemma-2-9b-it\nMethod:          reps\nuse PCA:         false\nDataset:         SteerEval/language_features\nGenerate Vector: true\nOutput Path:     steer_eval_output\nGenerate Resp:   true\nOrig Output:     false\nevaluate:        false\nLayers:          20\nMultipliers:     3\nBest Multip:     false\nExperiment:      test\n--------------------------------\nTraceback (most recent call last):\n  File \"/data/output/workspace_gpu2/EasyEdit/examples/steer_eval.py\", line 7, in <module>\n    from steer.datasets.dataset_loader import DatasetLoader\nModuleNotFoundError: No module named 'steer'"
 }
