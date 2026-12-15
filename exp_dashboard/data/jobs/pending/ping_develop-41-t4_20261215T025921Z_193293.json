@@ -1,0 +1,21 @@
+{
+  "machine_id": "develop-41-t4",
+  "kind": "ping",
+  "command": "cd examples && ./run_steer_eval_prompt.sh",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "prompt",
+  "multiplier": 0,
+  "stage": "ping",
+  "task_key": "ping",
+  "generate_response": "true",
+  "evaluate": "false",
+  "eval_model": "deepseek-v4.1-flash",
+  "eval_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "status": "pending",
+  "created_at": "2026-12-15T02:59:21Z",
+  "job_id": "ping_develop-41-t4_20261215T025921Z_193293",
+  "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T025921Z_193293/generate_prompt.yaml",
+  "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T025921Z_193293/apply_prompt.yaml"
+}
