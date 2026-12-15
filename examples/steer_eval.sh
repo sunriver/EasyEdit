@@ -133,11 +133,20 @@ fi
 if [ -n "${GATESTEER_APPLY_HPARAM:-}" ]; then
     apply_hparam="${GATESTEER_APPLY_HPARAM}"
 fi
+# 脚本在 examples/ 下运行，任务配置路径相对仓库根目录，需要往上一级。
 case "$train_hparam" in
     *..*|/*|*[[:space:]]*|*'['*|*']'*) echo "unsafe train hparam path: $train_hparam" >&2; exit 1 ;;
+    exp_dashboard/data/jobs/configs/*/generate_*.yaml|exp_dashboard/data/jobs/configs/*/apply_*.yaml)
+        train_hparam="../$train_hparam" ;;
+    hparams/Steer/experiment_hparams/steer_eval/*) ;;
+    *) echo "unsafe train hparam path: $train_hparam" >&2; exit 1 ;;
 esac
 case "$apply_hparam" in
     *..*|/*|*[[:space:]]*|*'['*|*']'*) echo "unsafe apply hparam path: $apply_hparam" >&2; exit 1 ;;
+    exp_dashboard/data/jobs/configs/*/generate_*.yaml|exp_dashboard/data/jobs/configs/*/apply_*.yaml)
+        apply_hparam="../$apply_hparam" ;;
+    hparams/Steer/experiment_hparams/steer_eval/*) ;;
+    *) echo "unsafe apply hparam path: $apply_hparam" >&2; exit 1 ;;
 esac
 steer_train_hparam_paths="[$train_hparam]"
 apply_steer_hparam_paths="[$apply_hparam]"
