@@ -13,12 +13,12 @@
   "domain": "SteerEval/personality",
   "method": "reps",
   "multiplier": 1,
-  "status": "running",
-  "exit_code": null,
+  "status": "failed",
+  "exit_code": 1,
   "started_at": "2026-12-15T01:38:01Z",
-  "updated_at": "2026-12-15T01:38:01Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-15T01:40:24Z",
+  "finished_at": "2026-12-15T01:40:24Z",
+  "duration_sec": 143,
   "command": "cd examples && ./run_steer_eval_reps.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261215T013737Z_691e72 kind=ping generate_response=true evaluate=false",
@@ -39,5 +39,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "| 10/324 [00:19<07:37,  1.46s/it]\nlr 0.077778 || loss nan || steer acc 0.000000:   3%|█▋                                                     | 10/324 [00:19<07:37,  1.46s/it]\nlr 0.077778 || loss nan || steer acc 0.000000:   3%|█▊                                                     | 11/324 [00:20<07:28,  1.43s/it]\nlr 0.077531 || loss nan || steer acc 0.000000:   3%|█▊                                                     | 11/324 [00:20<07:28,  1.43s/it]\nlr 0.077531 || loss nan || steer acc 0.000000:   4%|██                                                     | 12/324 [00:22<07:19,  1.41s/it]\nlr 0.077284 || loss nan || steer acc 0.000000:   4%|██                                                     | 12/324 [00:22<07:19,  1.41s/it]\nlr 0.077284 || loss nan || steer acc 0.000000:   4%|██▏                                                    | 13/324 [00:23<07:13,  1.40s/it]\nlr 0.077037 || loss nan || steer acc 0.000000:   4%|██▏                                                    | 13/324 [00:23<07:13,  1.40s/it]\nlr 0.077037 || loss nan || steer acc 0.000000:   4%|██▍                                                    | 14/324 [00:24<07:08,  1.38s/it]\nlr 0.076790 || loss nan || steer acc 0.000000:   4%|██▍                                                    | 14/324 [00:24<07:08,  1.38s/it]\nlr 0.076790 || loss nan || steer acc 0.000000:   5%|██▌                                                    | 15/324 [00:26<06:47,  1.32s/it]\nlr 0.076543 || loss nan || steer acc 0.000000:   5%|██▌                                                    | 15/324 [00:26<06:47,  1.32s/it]\nlr 0.076543 || loss nan || steer acc 0.000000:   5%|██▋                                                    | 16/324 [00:27<06:34,  1.28s/it]\nlr 0.076296 || loss nan || steer acc 0.000000:   5%|██▋                                                    | 16/324 [00:27<06:34,  1.28s/it]\nlr 0.076296 || loss nan || steer acc 0.000000:   5%|██▉                                                    | 17/324 [00:28<06:37,  1.30s/it]\nlr 0.076049 || loss nan || steer acc 0.000000:   5%|██▉                                                    | 17/324 [00:28<06:37,  1.30s/it]Error executing job with overrides: ['model_name_or_path=../hf_models/gemma-2-2b-it', '+method=reps', '+use_pca=false', '+dataset=SteerEval/personality', 'steer_train_hparam_paths=[hparams/Steer/experiment_hparams/steer_eval/gemma-2-2b-it/reps/generate_reps.yaml]', 'apply_steer_hparam_paths=[hparams/Steer/experiment_hparams/steer_eval/gemma-2-2b-it/reps/apply_reps.yaml]', '+generate_vector=true', 'steer_vector_output_dirs=[vectors/gemma-2-2b-it/SteerEval/personality/f_steer_eval]', '+generate_response=false', 'steer_vector_load_dir=[vectors/gemma-2-2b-it/SteerEval/personality/f_steer_eval]', 'generation_output_dir=generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/reps/layer_20_multip_0', 'generate_orig_output=false', '+evaluate=false', '+vllm_enable=false', '+layers=[20]', '+multipliers=[0]', '+best_multip_path=None', '+exp=test']\nTraceback (most recent call last):\n  File \"/data/output/workspace_gpu2/EasyEdit/examples/steer_eval.py\", line 93, in main\n    vectors = vector_generator.generate_vectors(\n  File \"/data/output/workspace_gpu2/EasyEdit/steer/vector_generators/vector_generators.py\", line 50, in generate_vectors\n    vectors = METHODS_CLASS_DICT[alg_name]['train'](\n  File \"/data/output/workspace_gpu2/EasyEdit/steer/vector_generators/reps/generate_reps.py\", line 188, in generate_reps\n    benchmark_model.train(prepared_groups, **training_kwargs)\n  File \"/data/output/workspace_gpu2/EasyEdit/steer/trainer/PreferenceModelTrainer.py\", line 204, in train\n    winning_inputs[\"input_ids\"].append(batch[f\"{pair}_winning_input_ids\"][i])\nIndexError: index 2 is out of bounds for dimension 0 with size 2\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n\nlr 0.076049 || loss nan || steer acc 0.000000:   5%|██▉                                                    | 17/324 [00:30<09:04,  1.78s/it]"
 }
