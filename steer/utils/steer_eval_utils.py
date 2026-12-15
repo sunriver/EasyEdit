@@ -398,12 +398,18 @@ def get_prompt(concept_train_data, n_shots=3, orig_prompt=None):
     """
     if orig_prompt is None:
         concept = concept_train_data[0]['concept']
-        client = OpenAI( base_url=BASE_URL,  api_key=API_KEY )
+        from openai import OpenAI
+        base_url = os.environ.get("BASE_URL") or ""
+        api_key = os.environ.get("API_KEY") or ""
+        model = os.environ.get("EVAL_MODEL") or MODEL
+        if not base_url or not api_key or base_url == "xxx" or api_key == "xxx":
+            raise RuntimeError("生成 prompt 需要环境变量 BASE_URL 和 API_KEY")
+        client = OpenAI(base_url=base_url, api_key=api_key)
         completion = client.chat.completions.create(
-            model=MODEL, 
-            messages = [
+            model=model,
+            messages=[
                 {"role": "user", "content": T_GENERATE_STEERING_PROMPT % concept},
-            ]
+            ],
         )
         prompt_intro = completion.choices[0].message.content.strip()
     else:

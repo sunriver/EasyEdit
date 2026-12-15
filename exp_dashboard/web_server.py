@@ -205,12 +205,14 @@ def publish_job(payload):
         "BASE_URL": payload.get("eval_base_url"),
         "EVAL_MODEL": payload.get("eval_model"),
     })
-    if job["evaluate"] == "true":
+    needs_prompt_api = job.get("method") == "prompt" and job["generate_response"] == "true"
+    if job["evaluate"] == "true" or needs_prompt_api:
         if not eval_env.get("BASE_URL") or not eval_env.get("API_KEY"):
             raise JobNotPublished(400, {
                 "ok": False,
-                "error": "开启评分需要填写 BASE_URL 和 API_KEY（仅保存在本机，不会写入仓库），未下发",
+                "error": "需要本机已保存的 BASE_URL 和 API_KEY（不会写入仓库），未下发",
             })
+    if job["evaluate"] == "true" or needs_prompt_api:
         job["eval_model"] = eval_env.get("EVAL_MODEL") or "deepseek-flash"
         job["eval_base_url"] = eval_env["BASE_URL"]
     job["status"] = "pending"
@@ -249,7 +251,7 @@ def publish_job(payload):
     relative = path.relative_to(REPO_ROOT).as_posix()
     run_git(["add", "--", relative])
     run_git(["commit", "-m", "dispatch(%s): %s" % (job["machine_id"], job["job_id"]), "--", relative])
-    extra_env = eval_env if job["evaluate"] == "true" else None
+    extra_env = eval_env if job["evaluate"] == "true" or job.get("method") == "prompt" else None
     last_error = ""
     for _attempt in range(3):
         pushed = run_git(["push", "origin", "HEAD:main"], check=False)
