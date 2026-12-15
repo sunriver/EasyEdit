@@ -174,6 +174,13 @@ def command_env(job, base_env=None, archive_dirs=None):
             text = str(value).strip()
             if text:
                 env[env_name] = text
+    for field, env_name in (
+        ("train_hparam", "GATESTEER_TRAIN_HPARAM"),
+        ("apply_hparam", "GATESTEER_APPLY_HPARAM"),
+    ):
+        value = str((job.get(field) if isinstance(job, dict) else "") or "").strip()
+        if re.fullmatch(r"exp_dashboard/data/jobs/configs/[A-Za-z0-9._-]+/(generate|apply)_(prompt|caa|reps)\.yaml", value):
+            env[env_name] = value
     if archive_dirs:
         env["GATESTEER_EVAL_DIRS"] = ":".join(Path(path).resolve().as_posix() for path in archive_dirs)
     else:
@@ -472,6 +479,10 @@ def write_shard(job, machine_id, status, log_path=None, exit_code=None, archive_
         args.extend(["--method", str(job["method"])])
     if job.get("multiplier") not in (None, ""):
         args.extend(["--multiplier", str(job["multiplier"])])
+    if job.get("train_hparam"):
+        args.extend(["--train-hparam", str(job["train_hparam"])])
+    if job.get("apply_hparam"):
+        args.extend(["--apply-hparam", str(job["apply_hparam"])])
     run(args)
     shard_path = REPO_ROOT / shard_relative(machine_id, job_id)
     if not shard_path.is_file():

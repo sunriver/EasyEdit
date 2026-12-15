@@ -125,8 +125,22 @@ fi
 
 model_name_or_path="../hf_models/${model}"
 
-steer_train_hparam_paths="[hparams/Steer/experiment_hparams/steer_eval/$model/${method}/generate_${method}.yaml]"
-apply_steer_hparam_paths="[hparams/Steer/experiment_hparams/steer_eval/$model/${method}/apply_${method}.yaml]"
+train_hparam="hparams/Steer/experiment_hparams/steer_eval/$model/${method}/generate_${method}.yaml"
+apply_hparam="hparams/Steer/experiment_hparams/steer_eval/$model/${method}/apply_${method}.yaml"
+if [ -n "${GATESTEER_TRAIN_HPARAM:-}" ]; then
+    train_hparam="${GATESTEER_TRAIN_HPARAM}"
+fi
+if [ -n "${GATESTEER_APPLY_HPARAM:-}" ]; then
+    apply_hparam="${GATESTEER_APPLY_HPARAM}"
+fi
+case "$train_hparam" in
+    *..*|/*|*[[:space:]]*|*'['*|*']'*) echo "unsafe train hparam path: $train_hparam" >&2; exit 1 ;;
+esac
+case "$apply_hparam" in
+    *..*|/*|*[[:space:]]*|*'['*|*']'*) echo "unsafe apply hparam path: $apply_hparam" >&2; exit 1 ;;
+esac
+steer_train_hparam_paths="[$train_hparam]"
+apply_steer_hparam_paths="[$apply_hparam]"
 
 steer_vector_output_dirs="[vectors/$model/${dataset}/${gen_out_path}]"
 

@@ -12,6 +12,7 @@ import sys
 import threading
 import uuid
 import webbrowser
+import yaml
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -37,6 +38,10 @@ from jupyter_wake import (
 )
 import local_cursor_eval
 JOBS_DIR = SCRIPT_DIR / "data" / "jobs" / "pending"
+JOB_CONFIG_ROOT = SCRIPT_DIR / "data" / "jobs" / "configs"
+HPARAM_ROOT = REPO_ROOT / "hparams" / "Steer" / "experiment_hparams" / "steer_eval"
+HPARAM_METHODS = ("prompt", "caa", "reps")
+MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 BACKUP_ROOT = SCRIPT_DIR / "result_backups"
 SHARD_PREFIX = "exp_dashboard/data/shards/"
 TASK_OUTPUT_PREFIX = "exp_dashboard/data/task_outputs/"
@@ -142,6 +147,51 @@ def _clean_eval_dirs(raw):
     return cleaned
 
 
+def hparam_templates(model, method):
+    model_name = str(model or "").strip()
+    method_name = str(method or "").strip()
+    if method_name not in HPARAM_METHODS or not MODEL_NAME_RE.match(model_name):
+        raise JobNotPublished(400, {"ok": False, "error": "模型名或方法名不合法"})
+    root = HPARAM_ROOT.resolve()
+    folder = (root / model_name / method_name).resolve()
+    if root not in folder.parents:
+        raise JobNotPublished(400, {"ok": False, "error": "模型名或方法名不合法"})
+    generate_path = folder / ("generate_%s.yaml" % method_name)
+    apply_path = folder / ("apply_%s.yaml" % method_name)
+    if not generate_path.is_file() or not apply_path.is_file():
+        raise JobNotPublished(404, {"ok": False, "error": "没有这套模型和方法的配置模板"})
+    return {
+        "model": model_name,
+        "method": method_name,
+        "generate_name": generate_path.name,
+        "apply_name": apply_path.name,
+        "generate": generate_path.read_text(encoding="utf-8"),
+        "apply": apply_path.read_text(encoding="utf-8"),
+    }
+
+
+def clean_hparam_text(raw, method, label):
+    if not isinstance(raw, str):
+        raise JobNotPublished(400, {"ok": False, "error": "请带上本次任务的%s配置" % label})
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    if "\0" in text or len(text) > 200000:
+        raise JobNotPublished(400, {"ok": False, "error": "%s配置无法保存" % label})
+    try:
+        parsed = yaml.safe_load(text)
+    except yaml.YAMLError:
+        raise JobNotPublished(400, {"ok": False, "error": "%s配置不是合法的 yaml" % label})
+    if parsed is None:
+        return text
+    if not isinstance(parsed, dict):
+        raise JobNotPublished(400, {"ok": False, "error": "%s配置需要是一份 yaml 文件" % label})
+    alg_name = parsed.get("alg_name")
+    if alg_name not in (None, "") and str(alg_name) != method:
+        raise JobNotPublished(400, {"ok": False, "error": "%s配置的 alg_name 必须是 %s" % (label, method)})
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return text
+
+
 def method_from_command(command):
     text = str(command or "")
     for name, method in (
@@ -192,6 +242,12 @@ def publish_job(payload):
             raise JobNotPublished(400, {"ok": False, "error": "倍率必须是整数，未下发"})
     job["generate_response"] = _bool_flag(payload.get("generate_response"), True)
     job["evaluate"] = _bool_flag(payload.get("evaluate"), False)
+    hparam_texts = None
+    if job["generate_response"] == "true":
+        hparam_texts = (
+            clean_hparam_text(payload.get("hparams_generate"), method, "生成"),
+            clean_hparam_text(payload.get("hparams_apply"), method, "应用"),
+        )
     target_job_id = str(payload.get("target_job_id") or "").strip()
     if target_job_id:
         if not JOB_ID_RE.match(target_job_id):
@@ -243,14 +299,25 @@ def publish_job(payload):
                 "status": stopped,
             })
     job["job_id"] = new_job_id(job.get("machine_id"), job.get("kind"))
+    config_paths = []
+    if hparam_texts is not None:
+        config_dir = JOB_CONFIG_ROOT / job["job_id"]
+        config_dir.mkdir(parents=True, exist_ok=True)
+        names = ("generate_%s.yaml" % method, "apply_%s.yaml" % method)
+        for name, text in zip(names, hparam_texts):
+            (config_dir / name).write_text(text, encoding="utf-8")
+            config_paths.append((config_dir / name).relative_to(REPO_ROOT).as_posix())
+        job["train_hparam"] = config_paths[0]
+        job["apply_hparam"] = config_paths[1]
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
     path = JOBS_DIR / ("%s.json" % job["job_id"])
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(job, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
     relative = path.relative_to(REPO_ROOT).as_posix()
-    run_git(["add", "--", relative])
-    run_git(["commit", "-m", "dispatch(%s): %s" % (job["machine_id"], job["job_id"]), "--", relative])
+    committed = [relative] + config_paths
+    run_git(["add", "--"] + committed)
+    run_git(["commit", "-m", "dispatch(%s): %s" % (job["machine_id"], job["job_id"]), "--"] + committed)
     extra_env = eval_env if job["evaluate"] == "true" or job.get("method") == "prompt" else None
     last_error = ""
     for _attempt in range(3):
@@ -896,6 +963,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, INDEX_PATH.read_text(encoding="utf-8"), "text/html; charset=utf-8")
             elif path == "/api/defaults":
                 self._json(200, defaults())
+            elif path == "/api/hparams":
+                query = parse_qs(urlparse(self.path).query)
+                model = (query.get("model") or [""])[0]
+                method = (query.get("method") or [""])[0]
+                self._json(200, hparam_templates(model, method))
             elif path == "/api/machines":
                 self._json(200, {"machines": list_machine_ids()})
             elif path == "/api/results":

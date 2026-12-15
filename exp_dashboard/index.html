@@ -31,7 +31,8 @@
   h2 { margin: 0 0 12px; font-size: 16px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
   label { display: block; font-size: 12px; color: #5a677d; margin-bottom: 4px; }
-  input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #dce3ef; border-radius: 8px; font-size: 14px; }
+  input, select, textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #dce3ef; border-radius: 8px; font-size: 14px; }
+  textarea.yaml-file { min-height: 220px; margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.45; white-space: pre; overflow: auto; resize: vertical; }
   .actions { display: flex; gap: 8px; margin-top: 12px; }
   .msg { margin-top: 10px; font-size: 13px; white-space: pre-wrap; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -123,6 +124,14 @@
           <div><label>layer</label><input name="layer" type="number" /></div>
           <div><label>dataset</label><input name="dataset" /></div>
           <div><label>multiplier</label><input name="multiplier" type="number" step="1" /></div>
+        </div>
+        <div id="hparamFiles">
+          <h4>任务配置</h4>
+          <p class="paper-note">这两份文件只属于本次任务，不会改仓库里的模板。框里是整份 yaml，直接改文本。</p>
+          <label id="hparamGenerateName">generate.yaml</label>
+          <textarea id="hparamGenerate" class="yaml-file" spellcheck="false"></textarea>
+          <label id="hparamApplyName">apply.yaml</label>
+          <textarea id="hparamApply" class="yaml-file" spellcheck="false"></textarea>
         </div>
         <div id="evalToggleWrap">
           <label class="check-row"><input type="checkbox" name="evaluate_check" id="evaluateCheck" /> 生成后自动评分（deepseek-flash）</label>
@@ -224,6 +233,46 @@ function defaultMultiplier(command) {
   return methodFromCommand(command) === "prompt" ? "0" : "1";
 }
 
+let hparamReady = false;
+let hparamRequest = 0;
+
+async function loadHparamFiles() {
+  const request = ++hparamRequest;
+  hparamReady = false;
+  const model = form.elements.model ? form.elements.model.value.trim() : "";
+  const method = methodFromCommand(form.elements.command ? form.elements.command.value : "");
+  const generateName = document.getElementById("hparamGenerateName");
+  const applyName = document.getElementById("hparamApplyName");
+  if (!model || !method) {
+    generateName.textContent = "generate.yaml";
+    applyName.textContent = "apply.yaml";
+    document.getElementById("hparamGenerate").value = "";
+    document.getElementById("hparamApply").value = "";
+    return;
+  }
+  try {
+    const response = await fetch("/api/hparams?model=" + encodeURIComponent(model) + "&method=" + encodeURIComponent(method));
+    const data = await response.json();
+    if (request !== hparamRequest) return;
+    if (!response.ok || data.ok === false) {
+      generateName.textContent = "generate_" + method + ".yaml";
+      applyName.textContent = "apply_" + method + ".yaml";
+      document.getElementById("hparamGenerate").value = "";
+      document.getElementById("hparamApply").value = "";
+      show(data.error || "没有读到配置文件");
+      return;
+    }
+    generateName.textContent = data.generate_name || ("generate_" + method + ".yaml");
+    applyName.textContent = data.apply_name || ("apply_" + method + ".yaml");
+    document.getElementById("hparamGenerate").value = data.generate || "";
+    document.getElementById("hparamApply").value = data.apply || "";
+    hparamReady = true;
+  } catch (err) {
+    if (request !== hparamRequest) return;
+    show("没有读到配置文件：" + err);
+  }
+}
+
 function applyDefaultsToForm() {
   ["kind", "model", "layer", "dataset", "eval_base_url", "eval_model"].forEach((key) => {
     if (form.elements[key] && defaultConfig[key] != null) form.elements[key].value = defaultConfig[key];
@@ -237,6 +286,7 @@ function applyDefaultsToForm() {
       : defaultMultiplier(form.elements.command.value);
   }
   if (form.elements.eval_api_key) form.elements.eval_api_key.value = "";
+  loadHparamFiles();
   form.elements.generate_response.value = "true";
   form.elements.target_job_id.value = "";
   form.elements.eval_dirs.value = "";
@@ -502,6 +552,8 @@ function fillTask(shard) {
     ["状态", statusLabel(displayStatus(shard))],
     ["时间", shard.updated_at || shard.finished_at || shard.started_at]
   ];
+  if (shard.train_hparam) fields.splice(8, 0, ["生成配置", shard.train_hparam]);
+  if (shard.apply_hparam) fields.splice(shard.train_hparam ? 9 : 8, 0, ["应用配置", shard.apply_hparam]);
   if (targetJob) {
     const statusAt = fields.findIndex((field) => field[0] === "状态");
     fields.splice(statusAt < 0 ? fields.length : statusAt, 0, ["原任务", targetJob]);
@@ -946,6 +998,7 @@ function openEvalOnly(shard) {
   document.getElementById("taskView").classList.add("hidden");
   document.getElementById("jobForm").classList.remove("hidden");
   document.getElementById("machineTitle").textContent = "单独跑评分：" + id;
+  loadHparamFiles();
   show("");
   renderMachineList();
   if (mode === "machines") refreshRemoteStatus();
@@ -1495,7 +1548,9 @@ async function startLocalCursorEval() {
 document.getElementById("evaluateCheck").addEventListener("change", updateEvalEnvUI);
 form.elements.command.addEventListener("change", () => {
   if (form.elements.multiplier) form.elements.multiplier.value = defaultMultiplier(form.elements.command.value);
+  loadHparamFiles();
 });
+form.elements.model.addEventListener("change", loadHparamFiles);
 document.getElementById("evalOnlyBtn").addEventListener("click", () => openEvalOnly(currentTaskShard));
 document.getElementById("localCursorBtn").addEventListener("click", () => {
   const box = document.getElementById("localCursorBox");
@@ -1532,6 +1587,14 @@ form.addEventListener("submit", async (event) => {
     stage: "ping",
     task_key: "ping"
   };
+  if (!isEvalOnly) {
+    if (!hparamReady) {
+      show("配置文件还没有载入，请等文件内容出现后再下发。");
+      return;
+    }
+    payload.hparams_generate = document.getElementById("hparamGenerate").value;
+    payload.hparams_apply = document.getElementById("hparamApply").value;
+  }
   if (needEval) {
     payload.eval_base_url = form.elements.eval_base_url.value.trim();
     payload.eval_api_key = form.elements.eval_api_key.value.trim();

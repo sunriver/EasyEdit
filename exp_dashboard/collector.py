@@ -367,6 +367,8 @@ def run_shard_mode(args: argparse.Namespace) -> int:
         "domain": args.domain or existing.get("domain") or "",
         "method": args.method or existing.get("method") or "",
         "multiplier": args.multiplier if args.multiplier is not None else existing.get("multiplier"),
+        "train_hparam": args.train_hparam or existing.get("train_hparam") or "",
+        "apply_hparam": args.apply_hparam or existing.get("apply_hparam") or "",
         "status": args.status or existing.get("status") or "running",
         "exit_code": args.exit_code if args.exit_code is not None else existing.get("exit_code"),
         "started_at": started_at,
@@ -678,6 +680,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--domain", default="", help="SteerEval domain")
     p.add_argument("--method", default="", help="Method name")
     p.add_argument("--multiplier", type=int, default=None, help="Steering multiplier")
+    p.add_argument("--train-hparam", default="", help="Per-job generate yaml path")
+    p.add_argument("--apply-hparam", default="", help="Per-job apply yaml path")
     p.add_argument("--status", choices=["running", "completed", "failed"], default="running")
     p.add_argument("--exit-code", type=int, default=None)
     p.add_argument("--eval-dir", default="", help="EasyEdit generation/evaluation output directory")
