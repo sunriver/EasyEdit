@@ -12,12 +12,12 @@
   "layer": 20,
   "domain": "SteerEval/personality",
   "method": "caa",
-  "status": "running",
-  "exit_code": null,
+  "status": "failed",
+  "exit_code": 127,
   "started_at": "2026-12-15T01:20:06Z",
-  "updated_at": "2026-12-15T01:20:06Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-15T01:20:15Z",
+  "finished_at": "2026-12-15T01:20:15Z",
+  "duration_sec": 9,
   "command": "cd examples && ./run_steer_eval_prompt.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261215T011943Z_faa95d kind=ping generate_response=true evaluate=false",
@@ -38,5 +38,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "/bin/sh: ./run_steer_eval_prompt.sh: No such file or directory"
 }
