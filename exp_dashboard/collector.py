@@ -366,6 +366,7 @@ def run_shard_mode(args: argparse.Namespace) -> int:
         "layer": args.layer if args.layer is not None else existing.get("layer"),
         "domain": args.domain or existing.get("domain") or "",
         "method": args.method or existing.get("method") or "",
+        "multiplier": args.multiplier if args.multiplier is not None else existing.get("multiplier"),
         "status": args.status or existing.get("status") or "running",
         "exit_code": args.exit_code if args.exit_code is not None else existing.get("exit_code"),
         "started_at": started_at,
@@ -427,8 +428,17 @@ def build_dashboard_bundle(shards_dir: str = SHARDS_DIR, verify: bool = False) -
     selection_doc = safe_read_json(SELECTION_PATH) or {"selections": {}}
     active_selections: Dict[str, str] = selection_doc.get("selections") or {}
 
-    # 1. Load all shards across all machines without overwriting anything
-    shard_files = sorted(glob.glob(os.path.join(shards_dir, "*", "*.json")))
+    # One level is data/shards/<machine>/<file>.json.
+    # Two levels is result_backups/<branch>/<machine>/<file>.json.
+    shard_files = sorted(
+        path
+        for pattern in (
+            os.path.join(shards_dir, "*", "*.json"),
+            os.path.join(shards_dir, "*", "*", "*.json"),
+        )
+        for path in glob.glob(pattern)
+        if os.path.basename(path) != "_state.json"
+    )
     all_shards: List[Dict[str, Any]] = []
     invalid_files: List[str] = []
     for sp in shard_files:
@@ -667,6 +677,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--layer", type=int, default=None, help="Intervention layer")
     p.add_argument("--domain", default="", help="SteerEval domain")
     p.add_argument("--method", default="", help="Method name")
+    p.add_argument("--multiplier", type=int, default=None, help="Steering multiplier")
     p.add_argument("--status", choices=["running", "completed", "failed"], default="running")
     p.add_argument("--exit-code", type=int, default=None)
     p.add_argument("--eval-dir", default="", help="EasyEdit generation/evaluation output directory")

@@ -6,20 +6,40 @@ The page talks only to this process. Git fetch, commit, and push stay here.
 
 import json
 import os
-import shutil
+import re
 import subprocess
-import tempfile
+import sys
+import threading
 import uuid
 import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+from jupyter_wake import (
+    EVAL_ENV_KEY,
+    JOB_ID_RE,
+    MACHINE_ID_RE,
+    load_cursor_api_key,
+    load_eval_env,
+    load_machines,
+    probe_machine,
+    save_cursor_api_key,
+    save_eval_env,
+    stop_machine,
+    wake_machine,
+)
+import local_cursor_eval
 JOBS_DIR = SCRIPT_DIR / "data" / "jobs" / "pending"
+BACKUP_ROOT = SCRIPT_DIR / "result_backups"
+SHARD_PREFIX = "exp_dashboard/data/shards/"
+TASK_OUTPUT_PREFIX = "exp_dashboard/data/task_outputs/"
 BUNDLE_PATH = SCRIPT_DIR / "data" / "merged" / "dashboard_bundle.json"
 INDEX_PATH = SCRIPT_DIR / "index.html"
 HOST = "127.0.0.1"
@@ -43,31 +63,184 @@ def run_git(args, check=True):
     return completed
 
 
+def new_job_id(machine_id, kind):
+    raw = "%s_%s_%s_%s" % (kind or "job", machine_id or "machine", utc_stamp(), uuid.uuid4().hex[:6])
+    safe_id = "".join(ch if ch.isalnum() or ch in "._-" else "-" for ch in raw).strip("-._")[:96]
+    return safe_id or ("job_%s_%s" % (utc_stamp(), uuid.uuid4().hex[:6]))
+
+
+def _bool_flag(value, default):
+    if value is None or value == "":
+        return "true" if default else "false"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    lowered = str(value).strip().lower()
+    if lowered in ("1", "true", "yes", "on"):
+        return "true"
+    if lowered in ("0", "false", "no", "off"):
+        return "false"
+    return "true" if default else "false"
+
+
 def defaults():
+    eval_env = load_eval_env()
+    cli_status = local_cursor_eval.cursor_cli_status()
     return {
-        "job_id": "ping_develop-41-t4_%s_%s" % (utc_stamp(), uuid.uuid4().hex[:6]),
         "machine_id": "develop-41-t4",
         "kind": "ping",
-        "command": "echo gatesteer-ping",
+        "command": "cd examples && ./run_steer_eval_caa.sh",
         "model": "gemma-2-2b-it",
         "layer": 20,
         "dataset": "SteerEval/personality",
         "method": "caa",
+        "multiplier": 1,
         "stage": "ping",
         "task_key": "ping",
+        "generate_response": "true",
+        "evaluate": "false",
+        "eval_base_url": eval_env.get("BASE_URL") or "",
+        "eval_model": eval_env.get("EVAL_MODEL") or "deepseek-flash",
+        "eval_api_key_set": bool(eval_env.get("API_KEY")),
+        "cursor_api_key_set": bool(load_cursor_api_key()),
+        "cursor_cli_ready": bool(cli_status.get("ready")),
+        "cursor_logged_in": bool(cli_status.get("logged_in")),
         "status": "pending",
     }
 
 
+class JobNotPublished(Exception):
+    def __init__(self, code, payload):
+        super(JobNotPublished, self).__init__(payload.get("error") or "job not published")
+        self.code = code
+        self.payload = payload
+
+
+def _clean_eval_dirs(raw):
+    if raw is None or raw == "":
+        return []
+    if not isinstance(raw, (list, tuple)):
+        raise JobNotPublished(400, {"ok": False, "error": "待评分目录格式必须是数组，未下发"})
+    cleaned = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, str):
+            raise JobNotPublished(400, {"ok": False, "error": "待评分目录路径不合法，未下发"})
+        path = item.strip().rstrip("/")
+        if not path:
+            continue
+        if (
+            path.startswith("/")
+            or "\\" in path
+            or ":" in path
+            or any(ch in path for ch in ("\n", "\r", "\0"))
+            or any(part in ("", ".", "..") for part in path.split("/"))
+        ):
+            raise JobNotPublished(400, {"ok": False, "error": "待评分目录包含不安全路径（%s），未下发" % path})
+        if path not in seen:
+            seen.add(path)
+            cleaned.append(path)
+    return cleaned
+
+
+def method_from_command(command):
+    text = str(command or "")
+    for name, method in (
+        ("run_steer_eval_prompt.sh", "prompt"),
+        ("run_steer_eval_reps.sh", "reps"),
+        ("run_steer_eval_caa.sh", "caa"),
+    ):
+        if name in text:
+            return method
+    return ""
+
+
 def publish_job(payload):
-    job = defaults()
-    for key in ("machine_id", "kind", "command", "model", "layer", "dataset", "method", "stage", "task_key", "job_id"):
+    base = defaults()
+    job = {
+        key: base[key]
+        for key in (
+            "machine_id",
+            "kind",
+            "command",
+            "model",
+            "layer",
+            "dataset",
+            "method",
+            "multiplier",
+            "stage",
+            "task_key",
+        )
+    }
+    for key in ("machine_id", "kind", "command", "model", "layer", "dataset", "stage", "task_key"):
         if payload.get(key) not in (None, ""):
             job[key] = payload[key]
+    method = method_from_command(job.get("command"))
+    if not method:
+        raise JobNotPublished(400, {"ok": False, "error": "命令只能是 prompt、caa 或 reps 的运行脚本，未下发"})
+    job["method"] = method
+    raw_multiplier = payload.get("multiplier")
+    if raw_multiplier in (None, ""):
+        job["multiplier"] = 0 if method == "prompt" else 1
+    else:
+        try:
+            if isinstance(raw_multiplier, bool) or (
+                isinstance(raw_multiplier, float) and not raw_multiplier.is_integer()
+            ):
+                raise ValueError("not an integer")
+            job["multiplier"] = int(raw_multiplier)
+        except (TypeError, ValueError):
+            raise JobNotPublished(400, {"ok": False, "error": "倍率必须是整数，未下发"})
+    job["generate_response"] = _bool_flag(payload.get("generate_response"), True)
+    job["evaluate"] = _bool_flag(payload.get("evaluate"), False)
+    target_job_id = str(payload.get("target_job_id") or "").strip()
+    if target_job_id:
+        if not JOB_ID_RE.match(target_job_id):
+            raise JobNotPublished(400, {"ok": False, "error": "原任务编号包含不安全字符，未下发"})
+        job["target_job_id"] = target_job_id
+    eval_dirs = _clean_eval_dirs(payload.get("eval_dirs"))
+    if eval_dirs:
+        job["eval_dirs"] = eval_dirs
+    eval_env = save_eval_env({
+        "API_KEY": payload.get("eval_api_key"),
+        "BASE_URL": payload.get("eval_base_url"),
+        "EVAL_MODEL": payload.get("eval_model"),
+    })
+    if job["evaluate"] == "true":
+        if not eval_env.get("BASE_URL") or not eval_env.get("API_KEY"):
+            raise JobNotPublished(400, {
+                "ok": False,
+                "error": "开启评分需要填写 BASE_URL 和 API_KEY（仅保存在本机，不会写入仓库），未下发",
+            })
+        job["eval_model"] = eval_env.get("EVAL_MODEL") or "deepseek-flash"
+        job["eval_base_url"] = eval_env["BASE_URL"]
     job["status"] = "pending"
     job["created_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    safe_id = "".join(ch if ch.isalnum() or ch in "._-" else "-" for ch in str(job["job_id"]))[:96]
-    job["job_id"] = safe_id or defaults()["job_id"]
+    status = probe_machine(job["machine_id"])
+    if not status.get("ok"):
+        raise JobNotPublished(409, {
+            "ok": False,
+            "error": status.get("error") or "探测远程状态失败，未下发",
+            "status": status,
+        })
+    if status.get("running") and not payload.get("terminate"):
+        raise JobNotPublished(409, {
+            "ok": False,
+            "needs_confirm": True,
+            "running": True,
+            "error": "远程任务仍在运行，未下发",
+            "detail": status.get("detail") or "远程仍有任务在运行",
+            "processes": status.get("processes") or [],
+            "status": status,
+        })
+    if status.get("running"):
+        stopped = stop_machine(job["machine_id"])
+        if not stopped.get("ok") or stopped.get("running"):
+            raise JobNotPublished(409, {
+                "ok": False,
+                "error": stopped.get("error") or "终止当前任务失败，未下发",
+                "status": stopped,
+            })
+    job["job_id"] = new_job_id(job.get("machine_id"), job.get("kind"))
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
     path = JOBS_DIR / ("%s.json" % job["job_id"])
     with open(path, "w", encoding="utf-8") as handle:
@@ -76,11 +249,12 @@ def publish_job(payload):
     relative = path.relative_to(REPO_ROOT).as_posix()
     run_git(["add", "--", relative])
     run_git(["commit", "-m", "dispatch(%s): %s" % (job["machine_id"], job["job_id"]), "--", relative])
+    extra_env = eval_env if job["evaluate"] == "true" else None
     last_error = ""
     for _attempt in range(3):
         pushed = run_git(["push", "origin", "HEAD:main"], check=False)
         if pushed.returncode == 0:
-            return job
+            return job, wake_machine(job["machine_id"], job["job_id"], extra_env=extra_env)
         last_error = pushed.stdout.strip()
         run_git(["pull", "--rebase", "--autostash", "origin", "main"])
     raise RuntimeError(last_error or "failed to push job to main")
@@ -101,52 +275,597 @@ def result_refs():
     return refs
 
 
-def extract_shards(destination):
-    prefix = "exp_dashboard/data/shards/"
-    count = 0
-    for ref in result_refs():
-        listed = run_git(["ls-tree", "-r", "--name-only", ref, prefix], check=False)
+def branch_dir_name(ref):
+    name = ref.split("results/", 1)[-1] if "results/" in ref else ref
+    cleaned = "".join(ch if ch.isalnum() or ch in "._-" else "-" for ch in name).strip("-._")
+    return cleaned or "unknown"
+
+
+def read_backup_state(path):
+    empty = {"commit": "", "files": {}}
+    if not path.is_file():
+        return empty
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return empty
+    if not isinstance(data, dict):
+        return empty
+    files = data.get("files")
+    if not isinstance(files, dict):
+        files = {}
+    return {
+        "commit": str(data.get("commit") or ""),
+        "files": {str(key): str(value) for key, value in files.items()},
+    }
+
+
+def write_backup_state(path, state):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".json.tmp")
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(state, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    temporary.replace(path)
+
+
+def local_blob_path(git_path):
+    if git_path.startswith(TASK_OUTPUT_PREFIX) and git_path.endswith(".json"):
+        relative = "task_outputs/" + git_path[len(TASK_OUTPUT_PREFIX):]
+    elif git_path.startswith(SHARD_PREFIX) and git_path.endswith(".json"):
+        relative = git_path[len(SHARD_PREFIX):]
+    else:
+        return ""
+    if not relative or relative.startswith("/") or ".." in Path(relative).parts:
+        return ""
+    return relative
+
+
+def branch_blobs(ref):
+    blobs = {}
+    for prefix in (SHARD_PREFIX, TASK_OUTPUT_PREFIX):
+        listed = run_git(["ls-tree", "-r", ref, prefix.rstrip("/")], check=False)
         if listed.returncode != 0:
+            return None
+        for line in listed.stdout.splitlines():
+            if "\t" not in line:
+                continue
+            meta, path = line.split("\t", 1)
+            parts = meta.split()
+            if len(parts) < 3 or parts[1] != "blob":
+                continue
+            git_path = path.strip()
+            relative = local_blob_path(git_path)
+            if not relative:
+                continue
+            blobs[relative] = (git_path, parts[2])
+    return blobs
+
+
+def sync_result_branch(ref):
+    destination = BACKUP_ROOT / branch_dir_name(ref)
+    state_path = destination / "_state.json"
+    state = read_backup_state(state_path)
+    current = run_git(["rev-parse", ref], check=False)
+    if current.returncode != 0:
+        return
+    commit = current.stdout.strip()
+    tracked = state["files"]
+    if commit == state["commit"] and all((destination / relative).is_file() for relative in tracked):
+        return
+    blobs = branch_blobs(ref)
+    if blobs is None:
+        return
+    kept = dict(tracked)
+    complete = True
+    for relative, (git_path, blob) in blobs.items():
+        target = destination / relative
+        if kept.get(relative) == blob and target.is_file():
             continue
-        for name in listed.stdout.splitlines():
-            name = name.strip()
-            if not name.endswith(".json") or not name.startswith(prefix):
-                continue
-            shown = subprocess.run(
-                ["git", "show", "%s:%s" % (ref, name)],
-                cwd=str(REPO_ROOT),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
-            if shown.returncode != 0:
-                continue
-            target = destination / name[len(prefix):]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(shown.stdout)
-            count += 1
-    return count
+        shown = subprocess.run(
+            ["git", "show", "%s:%s" % (ref, git_path)],
+            cwd=str(REPO_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        if shown.returncode != 0:
+            complete = False
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(shown.stdout)
+        kept[relative] = blob
+    for relative in list(kept):
+        if relative not in blobs and not (destination / relative).is_file():
+            del kept[relative]
+    write_backup_state(state_path, {
+        "commit": commit if complete else state["commit"],
+        "files": kept,
+    })
 
 
 def refresh_results():
-    temporary = Path(tempfile.mkdtemp(prefix="gatesteer-shards-"))
+    BACKUP_ROOT.mkdir(parents=True, exist_ok=True)
+    for ref in result_refs():
+        sync_result_branch(ref)
+    subprocess.run(
+        [
+            "python3",
+            str(SCRIPT_DIR / "collector.py"),
+            "--build-dashboard",
+            "--shards-dir",
+            str(BACKUP_ROOT),
+        ],
+        cwd=str(REPO_ROOT),
+        check=True,
+        text=True,
+    )
+    summary = load_results().get("summary") or {}
+    return int(summary.get("total_shards") or 0)
+
+
+def list_machine_ids():
     try:
-        count = extract_shards(temporary)
-        subprocess.run(
-            [
-                "python3",
-                str(SCRIPT_DIR / "collector.py"),
-                "--build-dashboard",
-                "--shards-dir",
-                str(temporary),
-            ],
-            cwd=str(REPO_ROOT),
-            check=True,
-            text=True,
-        )
-    finally:
-        shutil.rmtree(temporary, ignore_errors=True)
-    return count
+        machines = load_machines()
+    except (OSError, ValueError, json.JSONDecodeError):
+        machines = {}
+    ids = []
+    for key, value in machines.items():
+        name = str(key).strip()
+        if not name or name == EVAL_ENV_KEY or not isinstance(value, dict):
+            continue
+        if name not in ids:
+            ids.append(name)
+    if not ids:
+        ids.append(defaults()["machine_id"])
+    return ids
+
+
+def saved_exp(name):
+    if "detial" in name or "detail" in name:
+        return "detail"
+    if name.startswith("all_evaluation_results_") and name.endswith(".json"):
+        stem = name[len("all_evaluation_results_"):-len(".json")]
+        if stem.endswith("_valid"):
+            return "valid"
+        if stem.endswith("_test") or stem.endswith("_generation"):
+            return "test"
+        return "test"
+    if name.startswith("tmp_"):
+        return "tmp"
+    if "scores" in name:
+        return "scores"
+    if name == "all_generation_results.json":
+        return "test"
+    if name.startswith("all_generation_results_") and name.endswith(".json"):
+        suffix = name[len("all_generation_results_"):-len(".json")]
+        if suffix == "valid":
+            return "valid"
+        if suffix in ("test", "generation"):
+            return "test"
+        return suffix
+    return ""
+
+
+def saved_location(repo_path):
+    model = ""
+    model_match = re.search(r"(?:^|/)generation/([^/]+)/", repo_path)
+    if model_match:
+        model = model_match.group(1)
+    method = ""
+    layer = ""
+    multiplier = ""
+    located = re.search(r"/([^/]+)/layer_([^/]+)_multip_([^/]+)/[^/]+$", repo_path)
+    if located:
+        method = located.group(1)
+        layer = located.group(2)
+        multiplier = located.group(3)
+    return model, method, layer, multiplier
+
+
+def mean_scores(values):
+    if not isinstance(values, list) or not values:
+        return None
+    numbers = []
+    for item in values:
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            return None
+        numbers.append(float(item))
+    if not numbers:
+        return None
+    return sum(numbers) / float(len(numbers))
+
+
+def harmonic_mean(concept, instruction, fluency):
+    if concept == 0 or instruction == 0 or fluency == 0:
+        return 0.0
+    return 3.0 / ((1.0 / concept) + (1.0 / instruction) + (1.0 / fluency))
+
+
+def evaluation_scores(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return [], str(exc), "", ""
+    if not isinstance(data, dict):
+        return [], "", "", ""
+    rows = []
+    for entry in data.get("all_evaluation_results") or []:
+        if not isinstance(entry, dict):
+            continue
+        for key, value in entry.items():
+            if not str(key).startswith("steer_eval_concept_") or not isinstance(value, dict):
+                continue
+            concept_id = str(key)[len("steer_eval_concept_"):]
+            concept = mean_scores(value.get("concept_scores"))
+            instruction = mean_scores(value.get("instruction_scores"))
+            fluency = mean_scores(value.get("fluency_scores"))
+            if concept is None or instruction is None or fluency is None:
+                continue
+            level_match = re.match(r"^L([123])", concept_id, re.IGNORECASE)
+            rows.append({
+                "concept_id": concept_id,
+                "level": ("L" + level_match.group(1)) if level_match else "",
+                "cs": concept,
+                "is": instruction,
+                "fs": fluency,
+                "hm": harmonic_mean(concept, instruction, fluency),
+            })
+    judge_model = str(data.get("MODEL") or data.get("model") or "").strip()
+    scored_at = str(data.get("SCORED_AT") or "").strip()
+    if judge_model and scored_at:
+        judge_model = "%s %s" % (judge_model, scored_at)
+    judge_base_url = str(data.get("BASE_URL") or "").strip()
+    return rows, "", judge_model, judge_base_url
+
+
+def _pred_present(pred):
+    if isinstance(pred, str):
+        return bool(pred.strip())
+    if isinstance(pred, list):
+        return any(isinstance(part, str) and part.strip() for part in pred)
+    return False
+
+
+def _concept_generated(item):
+    results = item.get("generated_results")
+    if not isinstance(results, list):
+        return False
+    for row in results:
+        if isinstance(row, dict) and _pred_present(row.get("pred")):
+            return True
+    return False
+
+
+def concept_ids(path, exp):
+    if exp in ("", "scores", "detail"):
+        return [], ""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return [], str(exc)
+    concepts = []
+    if isinstance(data, list):
+        for item in data:
+            if not isinstance(item, dict) or item.get("concept_id") in (None, ""):
+                continue
+            name = item.get("concept_name")
+            concepts.append({
+                "concept_id": item.get("concept_id"),
+                "concept_name": name if isinstance(name, str) else "",
+                "generated": _concept_generated(item),
+            })
+    return concepts, ""
+
+
+def saved_generation_files():
+    grouped = {}
+    if not BACKUP_ROOT.is_dir():
+        return grouped
+    for branch_dir in sorted(BACKUP_ROOT.iterdir()):
+        outputs = branch_dir / "task_outputs"
+        if not branch_dir.is_dir() or not outputs.is_dir():
+            continue
+        files = []
+        for path in sorted(outputs.rglob("*.json")):
+            if path.name == "_state.json" or ".ipynb_checkpoints" in path.parts:
+                continue
+            relative = path.relative_to(outputs).as_posix()
+            job_id, _sep, repo_path = relative.partition("/")
+            if not repo_path:
+                continue
+            exp = saved_exp(path.name)
+            model, method, layer, multiplier = saved_location(repo_path)
+            concepts, error = concept_ids(path, exp)
+            files.append({
+                "path": repo_path,
+                "job_id": job_id,
+                "model": model,
+                "method": method,
+                "layer": layer,
+                "multiplier": multiplier,
+                "exp": exp,
+                "concept_count": len(concepts),
+                "concepts": concepts,
+                "error": error,
+            })
+        grouped[branch_dir.name] = files
+    return grouped
+
+
+def task_output_report():
+    machines = []
+    for machine_id, files in saved_generation_files().items():
+        public = []
+        for item in files:
+            row = {
+                "path": item["path"],
+                "job_id": item["job_id"],
+                "model": item["model"],
+                "method": item["method"],
+                "layer": item["layer"],
+                "multiplier": item["multiplier"],
+                "exp": item["exp"],
+                "concept_count": item["concept_count"],
+                "concepts": [
+                    {
+                        "concept_id": concept.get("concept_id"),
+                        "concept_name": concept.get("concept_name") if isinstance(concept.get("concept_name"), str) else "",
+                        "generated": bool(concept.get("generated")),
+                    }
+                    for concept in (item.get("concepts") or [])
+                    if isinstance(concept, dict) and concept.get("concept_id") not in (None, "")
+                ],
+            }
+            name = Path(item["path"]).name
+            if name.startswith("all_evaluation_results_") and "detial" not in name and "detail" not in name:
+                local = BACKUP_ROOT / machine_id / "task_outputs" / item["job_id"] / item["path"]
+                scores, error, judge_model, judge_base_url = evaluation_scores(local)
+                row["scores"] = scores
+                if judge_model:
+                    row["judge_model"] = judge_model
+                if judge_base_url:
+                    row["judge_base_url"] = judge_base_url
+                if error:
+                    row["error"] = error
+            public.append(row)
+        machines.append({"machine_id": machine_id, "files": public})
+    return {"machines": machines}
+
+
+def analyze_generations():
+    sync_error = ""
+    try:
+        for ref in result_refs():
+            sync_result_branch(ref)
+    except Exception as exc:
+        sync_error = str(exc)
+    grouped = saved_generation_files()
+    machines = []
+    seen = set()
+    for machine_id in list_machine_ids():
+        seen.add(machine_id)
+        entry = {"ok": not sync_error, "machine_id": machine_id, "files": grouped.get(machine_id, [])}
+        if sync_error:
+            entry["error"] = sync_error
+        machines.append(entry)
+    for machine_id, files in grouped.items():
+        if machine_id in seen:
+            continue
+        entry = {"ok": not sync_error, "machine_id": machine_id, "files": files}
+        if sync_error:
+            entry["error"] = sync_error
+        machines.append(entry)
+    return {"machines": machines}
+
+
+LOCAL_EVALS = {}
+LOCAL_EVALS_LOCK = threading.Lock()
+CURSOR_MODEL_RE = re.compile(r"^[A-Za-z0-9._/-]{1,80}$")
+
+
+def local_eval_status(job_id):
+    with LOCAL_EVALS_LOCK:
+        if not job_id:
+            jobs = []
+            for state in LOCAL_EVALS.values():
+                if state.get("status") != "running":
+                    continue
+                jobs.append({
+                    "status": "running",
+                    "job_id": state.get("job_id") or "",
+                    "model": state.get("model") or "",
+                    "done": state.get("done") or 0,
+                    "total": state.get("total") or 0,
+                    "concept_id": state.get("concept_id") or "",
+                    "groups": state.get("groups") or [],
+                })
+            return {"jobs": jobs}
+        current = LOCAL_EVALS.get(job_id)
+        return dict(current) if current else {"status": "idle", "job_id": job_id}
+
+
+def _watch_local_eval(job_id, process):
+    assert process.stdout is not None
+    try:
+        for line in process.stdout:
+            text = line.strip()
+            if not text:
+                continue
+            try:
+                event = json.loads(text)
+            except json.JSONDecodeError:
+                with LOCAL_EVALS_LOCK:
+                    state = LOCAL_EVALS.get(job_id) or {}
+                    state["log"] = text[-400:]
+                    LOCAL_EVALS[job_id] = state
+                continue
+            with LOCAL_EVALS_LOCK:
+                state = LOCAL_EVALS.get(job_id) or {}
+                if event.get("event") == "progress":
+                    update = {
+                        "status": "running",
+                        "done": event.get("done") or 0,
+                        "total": event.get("total") or 0,
+                        "concept_id": event.get("concept_id") or "",
+                        "file": event.get("file") or "",
+                    }
+                    if isinstance(event.get("groups"), list):
+                        update["groups"] = event.get("groups")
+                    state.update(update)
+                elif event.get("event") == "done":
+                    state["files"] = event.get("files") or []
+                LOCAL_EVALS[job_id] = state
+        code = process.wait()
+        with LOCAL_EVALS_LOCK:
+            state = LOCAL_EVALS.get(job_id) or {}
+            if code == 0:
+                state["status"] = "done"
+                state["error"] = ""
+            else:
+                state["status"] = "error"
+                state["error"] = state.get("log") or state.get("error") or "本地评分失败（%s）" % code
+            LOCAL_EVALS[job_id] = state
+    except Exception as exc:
+        with LOCAL_EVALS_LOCK:
+            state = LOCAL_EVALS.get(job_id) or {}
+            state["status"] = "error"
+            state["error"] = str(exc)
+            LOCAL_EVALS[job_id] = state
+
+
+def note_value(notes, key):
+    match = re.search(r"(?:^|\s)%s=([^\s]+)" % re.escape(key), str(notes or ""))
+    return match.group(1) if match else ""
+
+
+def target_job_for(machine_id, job_id):
+    bundle = load_results()
+    for shard in bundle.get("shards") or []:
+        if str(shard.get("machine_id") or "") != machine_id:
+            continue
+        ident = str(shard.get("instance_id") or shard.get("task_key") or "")
+        notes = str(shard.get("notes") or "")
+        if ident != job_id and ("job_id=%s" % job_id) not in notes:
+            continue
+        target = note_value(notes, "target_job_id")
+        if JOB_ID_RE.match(target) and target != job_id:
+            return target
+    pending = JOBS_DIR / ("%s.json" % job_id)
+    if pending.is_file():
+        try:
+            payload = json.loads(pending.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            payload = {}
+        target = str((payload or {}).get("target_job_id") or "").strip()
+        if JOB_ID_RE.match(target) and target != job_id:
+            return target
+    return ""
+
+
+def start_local_eval(payload):
+    machine_id = str(payload.get("machine_id") or "").strip()
+    job_id = str(payload.get("job_id") or "").strip()
+    model = str(payload.get("model") or local_cursor_eval.DEFAULT_MODEL).strip()
+    if not MACHINE_ID_RE.match(machine_id):
+        raise JobNotPublished(400, {"ok": False, "error": "机器编号不合法"})
+    if not JOB_ID_RE.match(job_id):
+        raise JobNotPublished(400, {"ok": False, "error": "任务编号不合法"})
+    if not CURSOR_MODEL_RE.match(model):
+        raise JobNotPublished(400, {"ok": False, "error": "模型编号不合法"})
+    supplied_key = str(payload.get("cursor_api_key") or "").strip()
+    if supplied_key:
+        save_cursor_api_key(supplied_key)
+    api_key = load_cursor_api_key()
+    cli_status = local_cursor_eval.cursor_cli_status()
+    if not cli_status.get("ready"):
+        raise JobNotPublished(400, {"ok": False, "error": cli_status.get("error") or "本机没有 cursor-agent"})
+    if not api_key and not cli_status.get("logged_in"):
+        raise JobNotPublished(400, {"ok": False, "error": "请先在终端运行 cursor-agent login"})
+    source_job = target_job_for(machine_id, job_id)
+    files, owner = local_cursor_eval.resolve_test_generation_files(machine_id, job_id, source_job)
+    if not files:
+        raise JobNotPublished(400, {"ok": False, "error": "这个任务没有测试集生成文件，未开始评分"})
+    with LOCAL_EVALS_LOCK:
+        current = LOCAL_EVALS.get(job_id) or {}
+        if current.get("status") == "running":
+            raise JobNotPublished(409, {"ok": False, "error": "这个任务正在本机评分"})
+        LOCAL_EVALS[job_id] = {
+            "status": "running",
+            "job_id": job_id,
+            "model": model,
+            "done": 0,
+            "total": 0,
+            "concept_id": "",
+            "groups": [],
+            "file": "",
+            "error": "",
+            "files": [],
+        }
+    python_bin = sys.executable
+    env = os.environ.copy()
+    if api_key:
+        env["CURSOR_API_KEY"] = api_key
+    else:
+        env.pop("CURSOR_API_KEY", None)
+    env["CURSOR_EVAL_MACHINE"] = machine_id
+    env["CURSOR_EVAL_JOB"] = job_id
+    env["CURSOR_EVAL_MODEL"] = model
+    env["CURSOR_EVAL_PUBLISH"] = "1"
+    for key in ("CURSOR_EVAL_CONCEPT", "CURSOR_EVAL_MAX_CONCEPTS", "CURSOR_EVAL_FILE"):
+        env.pop(key, None)
+    if owner != job_id:
+        env["CURSOR_EVAL_SOURCE_JOB"] = owner
+    else:
+        env.pop("CURSOR_EVAL_SOURCE_JOB", None)
+    process = subprocess.Popen(
+        [python_bin, str(SCRIPT_DIR / "local_cursor_eval.py"), "score"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    threading.Thread(target=_watch_local_eval, args=(job_id, process), daemon=True).start()
+    return {"ok": True, "status": "running", "job_id": job_id, "model": model}
+
+
+def list_cursor_models(payload):
+    supplied_key = str((payload or {}).get("cursor_api_key") or "").strip()
+    if supplied_key:
+        save_cursor_api_key(supplied_key)
+    api_key = load_cursor_api_key()
+    cli_status = local_cursor_eval.cursor_cli_status()
+    if not cli_status.get("ready"):
+        raise JobNotPublished(400, {"ok": False, "error": cli_status.get("error") or "本机没有 cursor-agent"})
+    if not api_key and not cli_status.get("logged_in"):
+        raise JobNotPublished(400, {"ok": False, "error": "请先在终端运行 cursor-agent login"})
+    env = os.environ.copy()
+    if api_key:
+        env["CURSOR_API_KEY"] = api_key
+    else:
+        env.pop("CURSOR_API_KEY", None)
+    listed = subprocess.run(
+        [sys.executable, str(SCRIPT_DIR / "local_cursor_eval.py"), "models"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    if listed.returncode != 0:
+        raise JobNotPublished(502, {"ok": False, "error": listed.stdout.strip() or "读取 Cursor 模型失败"})
+    try:
+        models = json.loads(listed.stdout.strip() or "[]")
+    except json.JSONDecodeError as exc:
+        raise JobNotPublished(502, {"ok": False, "error": "Cursor 模型列表无法解析"}) from exc
+    if not isinstance(models, list) or not models:
+        models = [local_cursor_eval.DEFAULT_MODEL]
+    return {"ok": True, "models": [str(item) for item in models if str(item).strip()]}
 
 
 def load_results():
@@ -175,10 +894,22 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, INDEX_PATH.read_text(encoding="utf-8"), "text/html; charset=utf-8")
             elif path == "/api/defaults":
                 self._json(200, defaults())
+            elif path == "/api/machines":
+                self._json(200, {"machines": list_machine_ids()})
             elif path == "/api/results":
                 self._json(200, load_results())
+            elif path == "/api/task-outputs":
+                self._json(200, task_output_report())
+            elif path == "/api/cursor-models":
+                self._json(200, list_cursor_models({}))
+            elif path == "/api/local-eval-status":
+                query = parse_qs(urlparse(self.path).query)
+                job_id = (query.get("job_id") or [""])[0].strip()
+                self._json(200, local_eval_status(job_id))
             else:
                 self._json(404, {"error": "not found"})
+        except JobNotPublished as blocked:
+            self._json(blocked.code, blocked.payload)
         except Exception as exc:
             self._json(500, {"error": str(exc)})
 
@@ -191,14 +922,26 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             payload = {}
         try:
-            if path == "/api/jobs":
-                job = publish_job(payload if isinstance(payload, dict) else {})
-                self._json(200, {"ok": True, "job": job})
+            body = payload if isinstance(payload, dict) else {}
+            if path == "/api/status":
+                machine_id = body.get("machine_id") or defaults()["machine_id"]
+                self._json(200, probe_machine(machine_id))
+            elif path == "/api/jobs":
+                job, wake = publish_job(body)
+                self._json(200, {"ok": True, "job": job, "wake": wake})
             elif path == "/api/results/refresh":
                 count = refresh_results()
                 self._json(200, {"ok": True, "shard_count": count, "results": load_results()})
+            elif path == "/api/analysis":
+                self._json(200, analyze_generations())
+            elif path == "/api/cursor-models":
+                self._json(200, list_cursor_models(body))
+            elif path == "/api/local-eval":
+                self._json(200, start_local_eval(body))
             else:
                 self._json(404, {"error": "not found"})
+        except JobNotPublished as blocked:
+            self._json(blocked.code, blocked.payload)
         except Exception as exc:
             self._json(500, {"error": str(exc)})
 

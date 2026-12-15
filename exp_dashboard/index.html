@@ -10,20 +10,60 @@
   header { padding: 18px 24px; background: #fff; border-bottom: 1px solid #dce3ef; }
   h1 { margin: 0; font-size: 20px; }
   p.sub { margin: 6px 0 0; color: #5a677d; font-size: 13px; }
-  main { max-width: 1100px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+  .shell { display: flex; min-height: calc(100vh - 78px); }
+  nav { width: 280px; flex: 0 0 280px; background: #fff; border-right: 1px solid #dce3ef; padding: 12px; box-sizing: border-box; }
+  .modes { display: flex; gap: 6px; margin-bottom: 12px; }
+  button { border: 0; border-radius: 8px; padding: 8px 14px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+  button.mode { flex: 1; background: #e8eef8; color: #162032; padding: 8px 6px; }
+  button.mode.active { background: #2563eb; color: #fff; }
+  button.machine { display: block; width: 100%; text-align: left; margin: 0 0 6px; background: #f4f7fb; color: #162032; font-weight: 500; }
+  button.machine.active { background: #0f766e; color: #fff; }
+  .task-list { margin: 0 0 12px 8px; }
+  button.task, button.create-task { display: block; width: 100%; text-align: left; margin: 0 0 4px; background: transparent; color: #162032; font-weight: 500; font-size: 12px; padding: 6px 8px; white-space: normal; word-break: break-all; }
+  button.task.active { background: #e0f2fe; }
+  button.create-task { color: #0f766e; }
+  button.create-task.active { background: #e0f2fe; }
+  .task-status { display: block; color: #5a677d; font-size: 11px; font-weight: 400; white-space: pre-line; }
+  button.task.active .task-status { color: #0369a1; }
+  button.secondary { background: #0f766e; }
+  .content { flex: 1; padding: 20px; min-width: 0; }
   section { background: #fff; border: 1px solid #dce3ef; border-radius: 12px; padding: 16px 18px; }
   h2 { margin: 0 0 12px; font-size: 16px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
   label { display: block; font-size: 12px; color: #5a677d; margin-bottom: 4px; }
   input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #dce3ef; border-radius: 8px; font-size: 14px; }
   .actions { display: flex; gap: 8px; margin-top: 12px; }
-  button { border: 0; border-radius: 8px; padding: 8px 14px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
-  button.secondary { background: #0f766e; }
   .msg { margin-top: 10px; font-size: 13px; white-space: pre-wrap; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { border-bottom: 1px solid #e6edf6; text-align: left; padding: 8px 6px; vertical-align: top; }
   th { color: #5a677d; font-size: 12px; }
   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .job-id { min-height: 36px; padding: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: #f4f7fb; border-radius: 8px; padding: 10px 12px; }
+  .card span { display: block; color: #5a677d; font-size: 12px; }
+  .card b { display: block; margin-top: 4px; font-size: 20px; }
+  .hidden { display: none; }
+  .paper-wrap { overflow-x: auto; margin-top: 18px; }
+  .file-wrap { overflow-x: auto; margin-top: 22px; }
+  .file-wrap h3 { margin-bottom: 8px; }
+  .file-wrap table { min-width: 760px; }
+  .file-wrap td:nth-child(2) { word-break: break-all; }
+  h3 { margin: 0 0 8px; font-size: 15px; }
+  .paper-note { margin: 0 0 8px; color: #5a677d; font-size: 12px; }
+  #localCursorStatus, #message { white-space: pre-line; }
+  .paper-table td, .concept-table td { white-space: pre-line; }
+  .paper-table td.pending { color: #8a94a6; }
+  .paper-table td.ready { background: #fef3c7; }
+  .paper-table tr.primary td:first-child { font-weight: 700; }
+  .concept-details { margin-top: 16px; }
+  .concept-details h4 { margin: 10px 0 6px; font-size: 13px; }
+  .check-row { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; color: #162032; cursor: pointer; }
+  .check-row input[type=checkbox] { width: auto; margin: 0; }
+  .eval-env-box { margin-top: 12px; padding: 12px 14px; background: #f8fafc; border: 1px solid #dce3ef; border-radius: 10px; }
+  .eval-env-box h4 { margin: 0 0 8px; font-size: 13px; color: #162032; }
+  .eval-banner { margin: 0 0 12px; padding: 10px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; color: #1e3a8a; font-size: 13px; }
+  .task-actions { display: flex; gap: 8px; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -31,108 +71,1581 @@
   <h1>GateSteer 任务下发与结果汇总</h1>
   <p class="sub">网页只调用本机服务。任务进入 main，各台 T4 的结果留在自己的 results 分支。</p>
 </header>
-<main>
-  <section>
-    <h2>下发任务</h2>
-    <form id="jobForm">
-      <div class="grid">
-        <div><label>job_id</label><input name="job_id" /></div>
-        <div><label>machine_id</label><input name="machine_id" /></div>
-        <div><label>kind</label><input name="kind" /></div>
-        <div><label>command</label><input name="command" /></div>
-        <div><label>model</label><input name="model" /></div>
-        <div><label>layer</label><input name="layer" type="number" /></div>
-        <div><label>dataset</label><input name="dataset" /></div>
-        <div><label>method</label><input name="method" /></div>
-      </div>
+<div class="shell">
+  <nav>
+    <div class="modes">
+      <button type="button" class="mode active" id="modeMachines">机器</button>
+      <button type="button" class="mode" id="modeAnalysis">实验分析</button>
+    </div>
+    <div id="machineList"></div>
+  </nav>
+  <div class="content">
+    <section id="machinePanel">
+      <h2 id="machineTitle">机器</h2>
       <div class="actions">
-        <button type="submit">下发</button>
         <button type="button" class="secondary" id="refreshBtn">刷新结果</button>
       </div>
-    </form>
-    <div class="msg" id="message"></div>
-  </section>
-  <section>
-    <h2>全部机器结果</h2>
-    <div id="summary">还没有结果。点「刷新结果」从 results/* 分支拉取。</div>
-    <table>
-      <thead>
-        <tr><th>机器</th><th>任务</th><th>状态</th><th>时间</th><th>命令输出</th></tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
-  </section>
-</main>
+      <div class="msg" id="remoteStatus">正在检查远程状态…</div>
+      <div class="msg" id="message"></div>
+      <p class="paper-note" id="machineHome">点左侧任务查看这次的配置，或点「创建新任务」。</p>
+      <div id="taskView" class="hidden">
+        <div class="grid" id="taskFields"></div>
+        <div class="task-actions hidden" id="taskActions">
+          <button type="button" id="evalOnlyBtn">远程跑分</button>
+          <button type="button" id="localCursorBtn">本地 Cursor 跑分</button>
+        </div>
+        <div class="eval-env-box hidden" id="localCursorBox">
+          <h4>本地 Cursor 跑分（只评测试集，用本机已登录的 cursor-agent）</h4>
+          <div class="grid">
+            <div><label>Cursor 模型</label><select id="cursorModel"><option value="composer-2.5">composer-2.5</option></select></div>
+            <div><label>CURSOR_API_KEY（可选）</label><input id="cursorApiKey" type="password" autocomplete="off" placeholder="留空则用本机已登录的 cursor-agent" /></div>
+          </div>
+          <p class="paper-note" id="cursorKeyHint" style="margin-top:8px;"></p>
+          <div class="actions">
+            <button type="button" id="localCursorStart">开始本地评分</button>
+          </div>
+          <p class="paper-note" id="localCursorStatus"></p>
+        </div>
+        <div class="file-wrap" id="taskFiles"></div>
+        <div id="taskPaper"></div>
+      </div>
+      <form id="jobForm" class="hidden">
+        <input type="hidden" name="machine_id" />
+        <input type="hidden" name="generate_response" value="true" />
+        <input type="hidden" name="target_job_id" value="" />
+        <input type="hidden" name="eval_dirs" value="" />
+        <div class="eval-banner hidden" id="evalOnlyBanner"></div>
+        <div class="grid">
+          <div><label>任务编号</label><div class="job-id" id="jobId">下发后生成</div></div>
+          <div><label>kind</label><input name="kind" /></div>
+          <div><label>command</label><select name="command"><option value="cd examples &amp;&amp; ./run_steer_eval_prompt.sh">cd examples &amp;&amp; ./run_steer_eval_prompt.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_caa.sh">cd examples &amp;&amp; ./run_steer_eval_caa.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_reps.sh">cd examples &amp;&amp; ./run_steer_eval_reps.sh</option></select></div>
+          <div><label>model</label><input name="model" /></div>
+          <div><label>layer</label><input name="layer" type="number" /></div>
+          <div><label>dataset</label><input name="dataset" /></div>
+          <div><label>multiplier</label><input name="multiplier" type="number" step="1" /></div>
+        </div>
+        <div id="evalToggleWrap">
+          <label class="check-row"><input type="checkbox" name="evaluate_check" id="evaluateCheck" /> 生成后自动评分（deepseek-flash）</label>
+        </div>
+        <div class="eval-env-box hidden" id="evalEnvBox">
+          <h4>评分环境变量（仅存本机，通过 Jupyter 传给本次任务，绝不写入仓库）</h4>
+          <div class="grid">
+            <div><label>BASE_URL</label><input name="eval_base_url" placeholder="例如 https://api.deepseek.com" /></div>
+            <div><label>API_KEY</label><input name="eval_api_key" type="password" autocomplete="off" placeholder="输入 DeepSeek API Key" /></div>
+            <div><label>EVAL_MODEL</label><input name="eval_model" placeholder="deepseek-flash" /></div>
+          </div>
+          <p class="paper-note" id="apiKeyHint" style="margin-top:8px;"></p>
+        </div>
+        <div class="actions">
+          <button type="button" class="secondary" id="configBack">返回</button>
+          <button type="submit">确认下发</button>
+        </div>
+      </form>
+    </section>
+    <section id="analysisPanel" class="hidden">
+      <h2>实验分析</h2>
+      <div class="actions">
+        <button type="button" class="secondary" id="analysisRefreshBtn">刷新结果</button>
+      </div>
+      <div class="msg" id="analysisMessage">点「刷新结果」读取各 results 分支已归档的任务结果。表 3、表 4 按论文行列显示。</div>
+      <div id="paperTables"></div>
+      <div class="file-wrap">
+        <h3>生成文件</h3>
+        <table>
+          <thead>
+            <tr><th>机器</th><th>任务</th><th>结果路径</th><th>model</th><th>method</th><th>layer</th><th>multiplier</th><th>exp</th><th>概念数</th></tr>
+          </thead>
+          <tbody id="analysisRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
 <script>
 const form = document.getElementById("jobForm");
 const message = document.getElementById("message");
+let bundle = {summary: {}, shards: []};
+let machines = [];
+let selectedMachine = "";
+let selectedTask = "";
+let collapsed = {};
+let pendingJob = null;
+let remoteProbe = null;
+let taskOutputs = [];
+let mode = "machines";
+let defaultConfig = {};
+let evalApiKeySet = false;
+let cursorApiKeySet = false;
+let localEvalTimer = null;
+let runningLocalEvals = [];
+let seenRunningEvalIds = new Set();
+let localEvalAutoJob = "";
+let formMode = "create";
+let currentTaskShard = null;
 
-function show(text) { message.textContent = text; }
+function show(text) {
+  delete message.dataset.localEval;
+  message.textContent = text;
+}
+
+function escapeText(value) {
+  return String(value || "").replace(/</g, "&lt;");
+}
+
+function updateEvalEnvUI() {
+  const isEvalOnly = formMode === "eval_only";
+  const needEval = isEvalOnly || document.getElementById("evaluateCheck").checked;
+  document.getElementById("evalToggleWrap").classList.toggle("hidden", isEvalOnly);
+  document.getElementById("evalOnlyBanner").classList.toggle("hidden", !isEvalOnly);
+  document.getElementById("evalEnvBox").classList.toggle("hidden", !needEval);
+  const hint = document.getElementById("apiKeyHint");
+  hint.textContent = evalApiKeySet
+    ? "本机已保存 API_KEY，留空则沿用已保存值；重新输入可覆盖。"
+    : "首次开启评分请填写 BASE_URL 和 API_KEY（仅保存在本机 machines.local.json，不会提交到 git）。";
+  const keyInput = form.elements.eval_api_key;
+  if (keyInput) keyInput.placeholder = evalApiKeySet ? "已保存（留空沿用）" : "输入 DeepSeek API Key";
+}
+
+function methodFromCommand(command) {
+  const text = String(command || "");
+  if (text.indexOf("run_steer_eval_prompt.sh") >= 0) return "prompt";
+  if (text.indexOf("run_steer_eval_reps.sh") >= 0) return "reps";
+  if (text.indexOf("run_steer_eval_caa.sh") >= 0) return "caa";
+  return "";
+}
+
+function steerCommand(command, method) {
+  const fromCommand = methodFromCommand(command);
+  const name = fromCommand || (method === "prompt" || method === "reps" ? method : "caa");
+  return "cd examples && ./run_steer_eval_" + name + ".sh";
+}
+
+function defaultMultiplier(command) {
+  return methodFromCommand(command) === "prompt" ? "0" : "1";
+}
+
+function applyDefaultsToForm() {
+  ["kind", "model", "layer", "dataset", "eval_base_url", "eval_model"].forEach((key) => {
+    if (form.elements[key] && defaultConfig[key] != null) form.elements[key].value = defaultConfig[key];
+  });
+  if (form.elements.command) {
+    form.elements.command.value = steerCommand(defaultConfig.command, defaultConfig.method);
+  }
+  if (form.elements.multiplier) {
+    form.elements.multiplier.value = defaultConfig.multiplier != null && methodFromCommand(form.elements.command.value) !== "prompt"
+      ? String(defaultConfig.multiplier)
+      : defaultMultiplier(form.elements.command.value);
+  }
+  if (form.elements.eval_api_key) form.elements.eval_api_key.value = "";
+  form.elements.generate_response.value = "true";
+  form.elements.target_job_id.value = "";
+  form.elements.eval_dirs.value = "";
+  document.getElementById("evaluateCheck").checked = false;
+  updateEvalEnvUI();
+}
 
 async function loadDefaults() {
   const response = await fetch("/api/defaults");
   const data = await response.json();
-  for (const [key, value] of Object.entries(data)) {
-    if (form.elements[key]) form.elements[key].value = value;
+  defaultConfig = data || {};
+  evalApiKeySet = Boolean(defaultConfig.eval_api_key_set);
+  cursorApiKeySet = Boolean(defaultConfig.cursor_api_key_set);
+  applyDefaultsToForm();
+}
+
+function taskId(shard) {
+  return String((shard && (shard.instance_id || shard.task_key)) || "");
+}
+
+function statusLabel(status) {
+  if (status === "running") return "进行中";
+  if (status === "completed") return "已完成";
+  if (status === "failed") return "失败";
+  if (status === "interrupted") return "已中断";
+  return status || "";
+}
+
+function machineShards(machineId) {
+  return ((bundle && bundle.shards) || []).filter((shard) => shard.machine_id === machineId);
+}
+
+function probeProcessList(data) {
+  return ((data && data.processes) || []).filter((item) => item && typeof item === "object" && item.command);
+}
+
+function generationCommand(command) {
+  const text = String(command || "");
+  return text.indexOf("run_steer_eval") >= 0 || text.indexOf("steer_eval.py") >= 0 || text.indexOf("steer_eval.sh") >= 0;
+}
+
+function timeMs(value) {
+  const ms = Date.parse(value || "");
+  return isFinite(ms) ? ms : null;
+}
+
+function bareMatch(proc, machineId) {
+  const start = timeMs(proc.started_at);
+  if (start == null) return null;
+  let best = null;
+  let bestMs = null;
+  machineShards(machineId).forEach((shard) => {
+    const raw = (shard && shard.status) || "";
+    if (raw !== "interrupted" && raw !== "running") return;
+    const ms = timeMs(shard.started_at);
+    if (ms == null || ms > start) return;
+    if (bestMs == null || ms > bestMs || (ms === bestMs && taskId(shard) > taskId(best))) {
+      best = shard;
+      bestMs = ms;
+    }
+  });
+  return best;
+}
+
+function owningProcesses(shard) {
+  if (!remoteProbe || remoteProbe.ok === false || !shard) return [];
+  if (remoteProbe.machine_id && shard.machine_id && remoteProbe.machine_id !== shard.machine_id) return [];
+  const id = taskId(shard);
+  const rows = [];
+  probeProcessList(remoteProbe).forEach((proc) => {
+    const ids = proc.job_ids || [];
+    if (ids.indexOf(id) >= 0) {
+      rows.push(proc);
+      return;
+    }
+    if (ids.length || !generationCommand(proc.command)) return;
+    const match = bareMatch(proc, shard.machine_id);
+    if (match && taskId(match) === id) rows.push(proc);
+  });
+  return rows;
+}
+
+function displayStatus(shard) {
+  const raw = (shard && shard.status) || "";
+  if (!remoteProbe || remoteProbe.ok === false) {
+    if (raw === "completed" || raw === "failed" || raw === "interrupted") return raw;
+    if (raw !== "running") return raw;
+    return "running";
+  }
+  if (owningProcesses(shard).length) return "running";
+  if (raw === "completed" || raw === "failed" || raw === "interrupted") return raw;
+  if (raw !== "running") return raw;
+  return "interrupted";
+}
+
+function kindOf(shard) {
+  if (shard && shard.kind) return shard.kind;
+  const match = String((shard && shard.notes) || "").match(/kind=([^\s]+)/);
+  return match ? match[1] : "";
+}
+
+function taskSortMs(shard) {
+  const match = taskId(shard).match(/(\d{8})T(\d{6})Z/);
+  if (match) {
+    const day = match[1];
+    const clock = match[2];
+    const iso = day.slice(0, 4) + "-" + day.slice(4, 6) + "-" + day.slice(6, 8)
+      + "T" + clock.slice(0, 2) + ":" + clock.slice(2, 4) + ":" + clock.slice(4, 6) + "Z";
+    const ms = timeMs(iso);
+    if (ms != null) return ms;
+  }
+  const started = timeMs(shard && shard.started_at);
+  if (started != null) return started;
+  const updated = timeMs(shard && shard.updated_at);
+  if (updated != null) return updated;
+  const finished = timeMs(shard && shard.finished_at);
+  if (finished != null) return finished;
+  return 0;
+}
+
+function tasksFor(machineId) {
+  const shards = ((bundle && bundle.shards) || []).filter((shard) => shard.machine_id === machineId);
+  const ids = {};
+  shards.forEach((shard) => { ids[taskId(shard)] = true; });
+  const tasks = shards.slice();
+  if (pendingJob && pendingJob.machine_id === machineId && pendingJob.instance_id && !ids[pendingJob.instance_id]) {
+    tasks.push(pendingJob);
+  }
+  tasks.sort((a, b) => {
+    const diff = taskSortMs(b) - taskSortMs(a);
+    if (diff) return diff;
+    return taskId(b).localeCompare(taskId(a));
+  });
+  return tasks;
+}
+
+function renderMachineList() {
+  const list = document.getElementById("machineList");
+  list.innerHTML = "";
+  machines.forEach((machineId) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    const open = !collapsed[machineId];
+    button.className = "machine" + (machineId === selectedMachine ? " active" : "");
+    button.textContent = (open ? "▾ " : "▸ ") + machineId;
+    button.addEventListener("click", () => {
+      if (machineId === selectedMachine) {
+        collapsed[machineId] = !collapsed[machineId];
+        renderMachineList();
+        return;
+      }
+      collapsed[machineId] = false;
+      selectMachine(machineId);
+    });
+    list.appendChild(button);
+    if (!open) return;
+    const tasks = document.createElement("div");
+    tasks.className = "task-list";
+    const create = document.createElement("button");
+    create.type = "button";
+    create.className = "create-task" + (selectedTask === "new" && machineId === selectedMachine ? " active" : "");
+    create.textContent = "创建新任务";
+    create.addEventListener("click", () => openCreate(machineId));
+    tasks.appendChild(create);
+    tasksFor(machineId).forEach((shard) => {
+      const item = document.createElement("button");
+      const id = taskId(shard);
+      item.type = "button";
+      item.className = "task" + (machineId === selectedMachine && selectedTask === id ? " active" : "");
+      const name = document.createElement("span");
+      name.textContent = id || "未命名任务";
+      const state = document.createElement("span");
+      state.className = "task-status";
+      state.dataset.baseStatus = statusLabel(displayStatus(shard));
+      const running = runningEvalFor(id);
+      state.textContent = state.dataset.baseStatus + (running ? " · " + localEvalProgressText(running) : "");
+      item.dataset.jobId = id;
+      item.appendChild(name);
+      item.appendChild(state);
+      item.addEventListener("click", () => openTask(machineId, id));
+      tasks.appendChild(item);
+    });
+    list.appendChild(tasks);
+  });
+}
+
+function showMachineHome() {
+  selectedTask = "";
+  document.getElementById("machineHome").classList.remove("hidden");
+  document.getElementById("taskView").classList.add("hidden");
+  document.getElementById("jobForm").classList.add("hidden");
+  document.getElementById("machineTitle").textContent = selectedMachine || "机器";
+  if (remoteProbe) renderRemoteStatus();
+  updateLocalEvalPageHint();
+}
+
+function noteTag(shard, key) {
+  if (shard && shard[key] != null && shard[key] !== "") return String(shard[key]);
+  const pattern = new RegExp("(?:^|\\s)" + key + "=([^\\s]+)");
+  const match = String((shard && shard.notes) || "").match(pattern);
+  return match ? match[1] : "";
+}
+
+function evalStatusText(shard) {
+  const ev = noteTag(shard, "evaluate").toLowerCase();
+  const gen = noteTag(shard, "generate_response").toLowerCase();
+  if (ev === "true") {
+    return gen === "false" ? "单独评分（跳过生成）" : "生成后自动评分";
+  }
+  return "不开启";
+}
+
+function uniqueJoined(values) {
+  const seen = {};
+  const out = [];
+  values.forEach((value) => {
+    const text = String(value || "").trim();
+    if (!text || seen[text]) return;
+    seen[text] = true;
+    out.push(text);
+  });
+  return out.join(", ");
+}
+
+function judgeMetaText(shard, fileField, noteField) {
+  const fromFiles = uniqueJoined(filesForTask(shard).map((file) => file && file[fileField]));
+  if (fromFiles) return fromFiles;
+  return noteTag(shard, noteField) || "未记录";
+}
+
+function isGenerationFile(file) {
+  const name = String((file && file.path) || "").split("/").pop();
+  return name === "all_generation_results.json" || (name.indexOf("all_generation_results_") === 0 && name.slice(-5) === ".json");
+}
+
+function hasArchivedGeneration(shard) {
+  return taskFilesFor(shard).some(isGenerationFile);
+}
+
+function canRunEvalOnly(shard) {
+  if (!shard || displayStatus(shard) !== "completed") return false;
+  const files = taskFilesFor(shard);
+  const hasGen = files.some((file) => (file.concepts || []).length > 0);
+  const hasScores = files.some((file) => (file.scores || []).length > 0);
+  return hasGen && !hasScores;
+}
+
+function fillTask(shard) {
+  currentTaskShard = shard;
+  const targetJob = noteTag(shard, "target_job_id");
+  const fields = [
+    ["任务编号", taskId(shard)],
+    ["kind", kindOf(shard)],
+    ["command", shard.command],
+    ["model", shard.model],
+    ["layer", shard.layer],
+    ["dataset", shard.domain || shard.dataset],
+    ["method", shard.method],
+    ["multiplier", shard.multiplier],
+    ["评分", evalStatusText(shard)],
+    ["评分模型", judgeMetaText(shard, "judge_model", "eval_model")],
+    ["评分接口", judgeMetaText(shard, "judge_base_url", "eval_base_url")],
+    ["状态", statusLabel(displayStatus(shard))],
+    ["时间", shard.updated_at || shard.finished_at || shard.started_at]
+  ];
+  if (targetJob) {
+    const statusAt = fields.findIndex((field) => field[0] === "状态");
+    fields.splice(statusAt < 0 ? fields.length : statusAt, 0, ["原任务", targetJob]);
+  }
+  const root = document.getElementById("taskFields");
+  root.innerHTML = "";
+  fields.forEach((field) => {
+    const box = document.createElement("div");
+    const label = document.createElement("label");
+    label.textContent = field[0];
+    const value = document.createElement("div");
+    value.className = "job-id";
+    value.textContent = field[1] == null ? "" : String(field[1]);
+    box.appendChild(label);
+    box.appendChild(value);
+    root.appendChild(box);
+  });
+  const showActions = displayStatus(shard) === "completed" && hasArchivedGeneration(shard);
+  document.getElementById("taskActions").classList.toggle("hidden", !showActions);
+  document.getElementById("evalOnlyBtn").classList.remove("hidden");
+  if (!showActions) document.getElementById("localCursorBox").classList.add("hidden");
+  const hint = document.getElementById("cursorKeyHint");
+  hint.textContent = cursorApiKeySet
+    ? "已保存可选的 CURSOR_API_KEY。留空则用本机已登录的 cursor-agent。"
+    : "默认用本机已登录的 cursor-agent，不必填 Key。只有要换成别的账号时才填写。";
+  renderTaskFiles(shard);
+  renderTaskPaper(shard);
+  attachOpenTaskEval();
+}
+
+function taskFilesFor(shard) {
+  const id = taskId(shard);
+  const machineId = shard && shard.machine_id;
+  return taskOutputs.filter((file) => file.machine_id === machineId && file.job_id === id);
+}
+
+function taskDomain(shard) {
+  const text = String((shard && (shard.domain || shard.dataset)) || "");
+  const match = text.match(/language_features|personality|sentiment/);
+  return match ? match[0] : "";
+}
+
+function liveFilesFor(shard) {
+  if (taskFilesFor(shard).length) return [];
+  if (displayStatus(shard) !== "running") return [];
+  const owners = owningProcesses(shard);
+  if (!owners.length) return [];
+  let start = null;
+  owners.forEach((proc) => {
+    const ms = timeMs(proc.started_at);
+    if (ms == null) return;
+    if (start == null || ms < start) start = ms;
+  });
+  if (start == null) return [];
+  const floor = Math.floor(start / 1000) - 2;
+  const domain = taskDomain(shard);
+  return (remoteProbe.live_files || []).filter((file) => {
+    if (String(file.model || "").toLowerCase() !== String((shard && shard.model) || "").toLowerCase()) return false;
+    if (String(file.layer == null ? "" : file.layer) !== String(shard && shard.layer != null ? shard.layer : "")) return false;
+    if (taskMethodKey(file.method) !== taskMethodKey(shard && shard.method)) return false;
+    if (domain && fileDomain(file) !== domain) return false;
+    const mtime = Number(file.mtime);
+    return isFinite(mtime) && mtime >= floor;
+  });
+}
+
+function filesForTask(shard) {
+  const own = taskFilesFor(shard);
+  if (own.length) return own;
+  return liveFilesFor(shard);
+}
+
+function renderTaskFiles(shard) {
+  const root = document.getElementById("taskFiles");
+  root.innerHTML = "";
+  const heading = document.createElement("h3");
+  heading.textContent = "生成文件";
+  root.appendChild(heading);
+  const archived = taskFilesFor(shard);
+  const files = filesForTask(shard);
+  if (!files.length) {
+    const note = document.createElement("p");
+    note.className = "paper-note";
+    note.textContent = "这次任务还没有归档的生成文件。";
+    root.appendChild(note);
+    return;
+  }
+  if (!archived.length) {
+    const note = document.createElement("p");
+    note.className = "paper-note";
+    note.textContent = "这些结果还在远程，尚未写入结果分支。";
+    root.appendChild(note);
+  }
+  const table = document.createElement("table");
+  table.innerHTML = "<thead><tr><th>结果路径</th><th>model</th><th>评分模型</th><th>method</th><th>layer</th><th>multiplier</th><th>exp</th><th>概念数</th></tr></thead>";
+  const body = document.createElement("tbody");
+  files.forEach((file) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td><code>" + escapeText(file.path) + (file.error ? " " + escapeText(file.error) : "") + "</code></td>"
+      + "<td>" + escapeText(file.model) + "</td>"
+      + "<td>" + escapeText(file.judge_model) + "</td>"
+      + "<td>" + escapeText(file.method) + "</td>"
+      + "<td>" + escapeText(file.layer) + "</td>"
+      + "<td>" + escapeText(file.multiplier) + "</td>"
+      + "<td>" + escapeText(file.exp) + "</td>"
+      + "<td>" + escapeText(file.concept_count) + "</td>";
+    body.appendChild(tr);
+  });
+  table.appendChild(body);
+  root.appendChild(table);
+}
+
+function taskPaperTable(shard) {
+  const model = String((shard && shard.model) || "").toLowerCase();
+  const layer = String(shard && shard.layer != null ? shard.layer : "");
+  if (model === "gemma-2-2b-it" && layer === "20") return PAPER_TABLES[1];
+  if (model.indexOf("qwen2.5-7b") >= 0 && layer === "14") return PAPER_TABLES[0];
+  return null;
+}
+
+function taskMethodKey(method) {
+  const value = String(method || "").toLowerCase();
+  if (value === "caa" || value === "diffmean") return "caa";
+  if (value === "vanilla") return "vanilla";
+  if (value === "prompt" || value.indexOf("prompt") === 0) return "prompt";
+  if (value.indexOf("cast") >= 0) return "cast";
+  if (value.indexOf("pixel") >= 0) return "pixel";
+  if (value.indexOf("gatesteer") >= 0) return "gatesteer";
+  return "";
+}
+
+function formatScore(value) {
+  const number = Number(value);
+  if (!isFinite(number)) return "";
+  return (Math.round(number * 100) / 100).toFixed(2);
+}
+
+function judgeLabel(file) {
+  return String((file && file.judge_model) || "").trim() || "未记录";
+}
+
+function scoreCell(files, domain, level) {
+  const byJudge = {};
+  files.forEach((file) => {
+    if (fileSplit(file) !== "test") return;
+    if (fileDomain(file) !== domain) return;
+    const scores = (file.scores || []).filter((item) => (item.level || conceptLevel(item.concept_id)) === level);
+    if (!scores.length) return;
+    const judge = judgeLabel(file);
+    const key = String(file.multiplier);
+    if (!byJudge[judge]) byJudge[judge] = {};
+    if (!byJudge[judge][key]) byJudge[judge][key] = [];
+    scores.forEach((item) => byJudge[judge][key].push(item));
+  });
+  const lines = [];
+  Object.keys(byJudge).sort().forEach((judge) => {
+    const keys = Object.keys(byJudge[judge]);
+    if (keys.length !== 1) return;
+    const rows = byJudge[judge][keys[0]];
+    const cs = rows.reduce((sum, item) => sum + Number(item.cs), 0) / rows.length;
+    const hm = rows.reduce((sum, item) => sum + Number(item.hm), 0) / rows.length;
+    if (!isFinite(cs) || !isFinite(hm)) return;
+    lines.push({judge: judge, cs: cs, hm: hm, text: judge + " " + formatScore(cs) + " / " + formatScore(hm)});
+  });
+  if (!lines.length) return null;
+  return {lines: lines, text: lines.map((line) => line.text).join("\n")};
+}
+
+function conceptRows(files, domain, level, split) {
+  const byId = {};
+  files.forEach((file) => {
+    if (fileDomain(file) !== domain || fileSplit(file) !== split) return;
+    const scoreById = {};
+    (file.scores || []).forEach((item) => {
+      const id = item.concept_id == null ? "" : String(item.concept_id);
+      if ((item.level || conceptLevel(id)) !== level) return;
+      if (!isFinite(Number(item.cs)) || !isFinite(Number(item.hm))) return;
+      if (!scoreById[id]) scoreById[id] = {};
+      const judge = judgeLabel(file);
+      if (!scoreById[id][judge]) scoreById[id][judge] = {};
+      scoreById[id][judge][String(file.multiplier)] = {cs: Number(item.cs), hm: Number(item.hm), judge: judge};
+    });
+    function ensureRow(id) {
+      if (!byId[id]) byId[id] = {concept_id: id, concept_name: "", generated: false, byJudge: {}};
+      return byId[id];
+    }
+    (file.concepts || []).forEach((item) => {
+      const id = item.concept_id == null ? "" : String(item.concept_id);
+      if (!id || conceptLevel(id) !== level) return;
+      const row = ensureRow(id);
+      if (!row.concept_name && item.concept_name) row.concept_name = String(item.concept_name);
+      if (item.generated) row.generated = true;
+      Object.keys(scoreById[id] || {}).forEach((judge) => { row.byJudge[judge] = scoreById[id][judge]; });
+    });
+    Object.keys(scoreById).forEach((id) => {
+      const row = ensureRow(id);
+      row.generated = true;
+      Object.keys(scoreById[id] || {}).forEach((judge) => { row.byJudge[judge] = scoreById[id][judge]; });
+    });
+  });
+  return Object.keys(byId).sort().map((id) => {
+    const row = byId[id];
+    const entries = [];
+    Object.keys(row.byJudge || {}).sort().forEach((judge) => {
+      const keys = Object.keys(row.byJudge[judge] || {});
+      if (keys.length !== 1) return;
+      entries.push(row.byJudge[judge][keys[0]]);
+    });
+    const scored = entries.length === 1 ? entries[0] : null;
+    return {
+      concept_id: row.concept_id,
+      concept_name: row.concept_name,
+      generated: row.generated,
+      entries: entries,
+      cs: scored ? scored.cs : null,
+      hm: scored ? scored.hm : null
+    };
+  });
+}
+
+function renderSplitTable(title, rows) {
+  const block = document.createElement("div");
+  const heading = document.createElement("h4");
+  heading.textContent = title;
+  block.appendChild(heading);
+  if (!rows.length) {
+    const note = document.createElement("p");
+    note.className = "paper-note";
+    note.textContent = "没有概念。";
+    block.appendChild(note);
+    return block;
+  }
+  const judges = {};
+  rows.forEach((row) => (row.entries || []).forEach((entry) => { judges[entry.judge] = true; }));
+  const manyJudges = Object.keys(judges).length > 1;
+  const showScores = rows.some((row) => (row.entries || []).length > 0);
+  const table = document.createElement("table");
+  table.className = "concept-table";
+  let head = "<thead><tr><th>概念编号</th><th>概念名称</th><th>是否已生成</th>";
+  if (showScores) head += "<th>CS</th><th>HM</th>";
+  head += "</tr></thead>";
+  table.innerHTML = head;
+  const body = document.createElement("tbody");
+  rows.forEach((row) => {
+    const tr = document.createElement("tr");
+    let cells = "<td><code>" + escapeText(row.concept_id) + "</code></td>"
+      + "<td>" + escapeText(row.concept_name) + "</td>"
+      + "<td>" + (row.generated ? "已生成" : "未生成") + "</td>";
+    if (showScores) {
+      const csText = (row.entries || []).map((entry) => formatScore(entry.cs) + (manyJudges ? "（" + entry.judge + "）" : "")).join("\n");
+      const hmText = (row.entries || []).map((entry) => formatScore(entry.hm) + (manyJudges ? "（" + entry.judge + "）" : "")).join("\n");
+      cells += "<td>" + escapeText(csText) + "</td><td>" + escapeText(hmText) + "</td>";
+    }
+    tr.innerHTML = cells;
+    body.appendChild(tr);
+  });
+  table.appendChild(body);
+  block.appendChild(table);
+  return block;
+}
+
+function renderConceptDetails(wrap, files) {
+  const root = document.createElement("div");
+  root.className = "concept-details";
+  let any = false;
+  PAPER_DOMAINS.forEach((domain) => {
+    PAPER_LEVELS.forEach((level) => {
+      const validRows = conceptRows(files, domain.key, level, "valid");
+      const testRows = conceptRows(files, domain.key, level, "test");
+      if (!validRows.length && !testRows.length) return;
+      any = true;
+      const section = document.createElement("section");
+      const heading = document.createElement("h3");
+      heading.textContent = domain.label + " " + level;
+      section.appendChild(heading);
+      section.appendChild(renderSplitTable("验证集", validRows));
+      section.appendChild(renderSplitTable("测试集", testRows));
+      root.appendChild(section);
+    });
+  });
+  if (any) wrap.appendChild(root);
+}
+
+function renderTaskPaper(shard) {
+  const root = document.getElementById("taskPaper");
+  root.innerHTML = "";
+  const table = taskPaperTable(shard);
+  if (!table) return;
+  const wrap = document.createElement("div");
+  wrap.className = "paper-wrap";
+  const heading = document.createElement("h3");
+  heading.textContent = table.title;
+  const note = document.createElement("p");
+  note.className = "paper-note";
+  note.textContent = "格子只在有裁判分时写 CS / HM。不同裁判各写一行，不合并。下面按验证集和测试集列出概念。";
+  const htmlTable = document.createElement("table");
+  htmlTable.className = "paper-table";
+  let header = "<thead><tr><th rowspan=\"2\">方法</th>";
+  PAPER_DOMAINS.forEach((domain) => {
+    header += "<th colspan=\"3\">" + domain.label + "</th>";
+  });
+  header += "<th rowspan=\"2\">总平均 HM</th></tr><tr>";
+  PAPER_DOMAINS.forEach(() => {
+    PAPER_LEVELS.forEach((level) => { header += "<th>" + level + "</th>"; });
+  });
+  header += "</tr></thead>";
+  htmlTable.innerHTML = header;
+  const body = document.createElement("tbody");
+  const taskKey = taskMethodKey(shard && shard.method);
+  const files = filesForTask(shard).filter((file) => taskMethodKey(file.method) === taskKey);
+  PAPER_ROWS.forEach((row) => {
+    const tr = document.createElement("tr");
+    if (row.primary) tr.className = "primary";
+    let cells = "<td>" + escapeText(row.label) + "</td>";
+    const hmByJudge = {};
+    PAPER_DOMAINS.forEach((domain) => {
+      PAPER_LEVELS.forEach((level) => {
+        const scored = row.key === taskKey ? scoreCell(files, domain.key, level) : null;
+        (scored ? scored.lines : []).forEach((line) => {
+          if (!hmByJudge[line.judge]) hmByJudge[line.judge] = [];
+          hmByJudge[line.judge].push(line.hm);
+        });
+        cells += "<td>" + (scored ? escapeText(scored.text) : "") + "</td>";
+      });
+    });
+    const judges = Object.keys(hmByJudge).sort();
+    const mean = judges.map((judge) => {
+      const values = hmByJudge[judge];
+      if (values.length !== 9) return "";
+      const value = formatScore(values.reduce((sum, item) => sum + item, 0) / 9);
+      return judges.length === 1 ? value : judge + " " + value;
+    }).filter(Boolean).join("\n");
+    cells += "<td>" + escapeText(mean) + "</td>";
+    tr.innerHTML = cells;
+    body.appendChild(tr);
+  });
+  htmlTable.appendChild(body);
+  wrap.appendChild(heading);
+  wrap.appendChild(note);
+  wrap.appendChild(htmlTable);
+  renderConceptDetails(wrap, files);
+  root.appendChild(wrap);
+}
+
+function openTask(machineId, id) {
+  selectedMachine = machineId;
+  form.elements.machine_id.value = machineId;
+  collapsed[machineId] = false;
+  const shard = tasksFor(machineId).find((item) => taskId(item) === id);
+  selectedTask = id;
+  document.getElementById("machineHome").classList.add("hidden");
+  document.getElementById("jobForm").classList.add("hidden");
+  document.getElementById("taskView").classList.remove("hidden");
+  document.getElementById("machineTitle").textContent = id || "任务";
+  if (shard) fillTask(shard);
+  renderMachineList();
+  watchLocalEvals();
+  refreshResults({quiet: true}).then(() => {
+    if (selectedTask !== id) return;
+    const current = tasksFor(machineId).find((item) => taskId(item) === id);
+    if (current) fillTask(current);
+    renderMachineList();
+  });
+  if (mode === "machines") refreshRemoteStatus();
+}
+
+function openCreate(machineId) {
+  selectedMachine = machineId;
+  formMode = "create";
+  form.elements.machine_id.value = machineId;
+  collapsed[machineId] = false;
+  selectedTask = "new";
+  applyDefaultsToForm();
+  document.getElementById("jobId").textContent = "下发后生成";
+  document.getElementById("machineHome").classList.add("hidden");
+  document.getElementById("taskView").classList.add("hidden");
+  document.getElementById("jobForm").classList.remove("hidden");
+  document.getElementById("machineTitle").textContent = "创建新任务";
+  show("");
+  renderMachineList();
+  if (mode === "machines") refreshRemoteStatus();
+}
+
+function evalDirsForTask(shard) {
+  const archived = taskFilesFor(shard);
+  const dirs = [];
+  const seen = {};
+  function addDir(filePath) {
+    const clean = String(filePath || "").replace(/\\/g, "/").replace(/^\/+/, "");
+    const idx = clean.lastIndexOf("/");
+    if (idx <= 0) return;
+    const dir = clean.slice(0, idx).replace(/\/+$/, "");
+    if (!dir || seen[dir]) return;
+    seen[dir] = true;
+    dirs.push(dir);
+  }
+  archived.forEach((file) => {
+    const filePath = String((file && file.path) || "");
+    const name = filePath.split("/").pop() || "";
+    if (name === "all_generation_results.json" || (name.indexOf("all_generation_results_") === 0 && name.slice(-5) === ".json")) {
+      addDir(filePath);
+    }
+  });
+  if (!dirs.length) {
+    archived.forEach((file) => {
+      if (file && Array.isArray(file.concepts) && file.concepts.length) addDir(file.path);
+    });
+  }
+  return dirs.sort();
+}
+
+function openEvalOnly(shard) {
+  if (!shard) return;
+  const machineId = shard.machine_id || selectedMachine;
+  const id = taskId(shard);
+  const evalDirs = evalDirsForTask(shard);
+  selectedMachine = machineId;
+  formMode = "eval_only";
+  selectedTask = "new";
+  applyDefaultsToForm();
+  form.elements.machine_id.value = machineId;
+  form.elements.kind.value = kindOf(shard) || defaultConfig.kind || "ping";
+  form.elements.command.value = steerCommand(shard.command, shard.method);
+  form.elements.model.value = shard.model || defaultConfig.model || "";
+  if (shard.layer != null && shard.layer !== "") form.elements.layer.value = shard.layer;
+  form.elements.dataset.value = shard.domain || shard.dataset || defaultConfig.dataset || "";
+  if (shard.multiplier != null && shard.multiplier !== "") form.elements.multiplier.value = shard.multiplier;
+  else if (form.elements.multiplier) form.elements.multiplier.value = defaultMultiplier(form.elements.command.value);
+  form.elements.generate_response.value = "false";
+  form.elements.target_job_id.value = id;
+  form.elements.eval_dirs.value = JSON.stringify(evalDirs);
+  const banner = document.getElementById("evalOnlyBanner");
+  banner.style.whiteSpace = "pre-wrap";
+  const dirText = evalDirs.length
+    ? ("\n将按该任务实际生成目录评分：\n" + evalDirs.map((dir) => "  - " + dir).join("\n"))
+    : "\n未识别到已归档生成目录，将回退按脚本默认路径评分。";
+  banner.textContent =
+    "对已完成任务 " + id + " 单独跑评分：跳过向量生成与文本生成，直接对已存在的 valid / test 文本用 deepseek-flash 打分，并同步归档回原任务表 4。" + dirText;
+  updateEvalEnvUI();
+  document.getElementById("jobId").textContent = "下发后生成";
+  document.getElementById("machineHome").classList.add("hidden");
+  document.getElementById("taskView").classList.add("hidden");
+  document.getElementById("jobForm").classList.remove("hidden");
+  document.getElementById("machineTitle").textContent = "单独跑评分：" + id;
+  show("");
+  renderMachineList();
+  if (mode === "machines") refreshRemoteStatus();
+}
+
+const PAPER_TABLES = [
+  { title: "表 3　Qwen2.5-7B-Instruct（第 14 层）", model: "qwen2.5-7b", layer: "14" },
+  { title: "表 4　Gemma-2-2B-it（第 20 层）", model: "gemma-2-2b-it", layer: "20" }
+];
+const PAPER_ROWS = [
+  { key: "vanilla", label: "Vanilla" },
+  { key: "prompt", label: "Prompt (0-shot)" },
+  { key: "caa", label: "DiffMean (CAA)" },
+  { key: "cast", label: "CAST-style" },
+  { key: "pixel", label: "PIXEL-style" },
+  { key: "gatesteer", label: "GateSteer + DiffMean", primary: true }
+];
+const PAPER_DOMAINS = [
+  { key: "language_features", label: "Language Features" },
+  { key: "personality", label: "Personality" },
+  { key: "sentiment", label: "Sentiment" }
+];
+const PAPER_LEVELS = ["L1", "L2", "L3"];
+
+function fileDomain(file) {
+  const match = String(file.path || "").match(/SteerEval\/(language_features|personality|sentiment)(?:\/|$)/);
+  return match ? match[1] : "";
+}
+
+function fileMethodKey(file) {
+  return String(file.method || "").toLowerCase() === "caa" ? "caa" : "";
+}
+
+function fileSplit(file) {
+  const exp = String(file.exp || "").toLowerCase();
+  if (exp === "valid") return "valid";
+  if (exp === "test" || exp === "generation") return "test";
+  return "";
+}
+
+function fileMatchesTable(file, table) {
+  const model = String(file.model || "").toLowerCase();
+  if (String(file.layer || "") !== table.layer) return false;
+  if (table.model === "gemma-2-2b-it") return model === "gemma-2-2b-it";
+  return model.indexOf("qwen2.5-7b") >= 0;
+}
+
+function conceptLevel(conceptId) {
+  const match = String(conceptId || "").match(/^L([123])/i);
+  return match ? "L" + match[1] : "";
+}
+
+function levelCoverage(files, level) {
+  const ids = {};
+  files.forEach((file) => {
+    (file.concepts || []).forEach((item) => {
+      const id = item.concept_id == null ? "" : String(item.concept_id);
+      if (conceptLevel(id) === level) ids[id] = true;
+    });
+  });
+  return Object.keys(ids).length;
+}
+
+function paperCell(validFiles, testFiles, level) {
+  const parts = [];
+  const validCount = levelCoverage(validFiles, level);
+  const testCount = levelCoverage(testFiles, level);
+  if (validCount) parts.push("验证集已生成 " + validCount + "/8");
+  if (testCount) parts.push("测试集已生成 " + testCount + "/8");
+  if (!parts.length) return { text: "待评测", kind: "pending" };
+  return { text: parts.join("\n"), kind: "ready" };
+}
+
+function renderPaperTables(files) {
+  const root = document.getElementById("paperTables");
+  root.innerHTML = "";
+  PAPER_TABLES.forEach((table) => {
+    const wrap = document.createElement("div");
+    wrap.className = "paper-wrap";
+    const heading = document.createElement("h3");
+    heading.textContent = table.title;
+    const note = document.createElement("p");
+    note.className = "paper-note";
+    note.textContent = "格子在有裁判分之前保持待评测。验证集已生成只统计概念覆盖，不从多个 multiplier 里挑选主结果。";
+    const htmlTable = document.createElement("table");
+    htmlTable.className = "paper-table";
+    let header = "<thead><tr><th rowspan=\"2\">方法</th>";
+    PAPER_DOMAINS.forEach((domain) => {
+      header += "<th colspan=\"3\">" + domain.label + "</th>";
+    });
+    header += "<th rowspan=\"2\">总平均 HM</th></tr><tr>";
+    PAPER_DOMAINS.forEach(() => {
+      PAPER_LEVELS.forEach((level) => { header += "<th>" + level + "</th>"; });
+    });
+    header += "</tr></thead>";
+    htmlTable.innerHTML = header;
+    const body = document.createElement("tbody");
+    const matched = files.filter((file) => fileMatchesTable(file, table));
+    PAPER_ROWS.forEach((row) => {
+      const tr = document.createElement("tr");
+      if (row.primary) tr.className = "primary";
+      let cells = "<td>" + escapeText(row.label) + "</td>";
+      PAPER_DOMAINS.forEach((domain) => {
+        const domainFiles = matched.filter((file) => fileMethodKey(file) === row.key && fileDomain(file) === domain.key);
+        const validFiles = domainFiles.filter((file) => fileSplit(file) === "valid");
+        const testFiles = domainFiles.filter((file) => fileSplit(file) === "test");
+        PAPER_LEVELS.forEach((level) => {
+          const cell = paperCell(validFiles, testFiles, level);
+          cells += "<td class=\"" + cell.kind + "\">" + escapeText(cell.text) + "</td>";
+        });
+      });
+      cells += "<td class=\"pending\">待评测</td>";
+      tr.innerHTML = cells;
+      body.appendChild(tr);
+    });
+    htmlTable.appendChild(body);
+    wrap.appendChild(heading);
+    wrap.appendChild(note);
+    wrap.appendChild(htmlTable);
+    root.appendChild(wrap);
+  });
+}
+
+function renderAnalysis(report) {
+  const rows = document.getElementById("analysisRows");
+  rows.innerHTML = "";
+  const notes = [];
+  const files = [];
+  ((report && report.machines) || []).forEach((machine) => {
+    if (!machine.ok) notes.push((machine.machine_id || "机器") + "：" + (machine.error || "读取失败"));
+    (machine.files || []).forEach((file) => {
+      files.push(file);
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td><code>" + escapeText(machine.machine_id) + "</code></td>"
+        + "<td><code>" + escapeText(file.job_id) + "</code></td>"
+        + "<td><code>" + escapeText(file.path) + (file.error ? " " + escapeText(file.error) : "") + "</code></td>"
+        + "<td>" + escapeText(file.model) + "</td>"
+        + "<td>" + escapeText(file.method) + "</td>"
+        + "<td>" + escapeText(file.layer) + "</td>"
+        + "<td>" + escapeText(file.multiplier) + "</td>"
+        + "<td>" + escapeText(file.exp) + "</td>"
+        + "<td>" + escapeText(file.concept_count) + "</td>";
+      rows.appendChild(tr);
+    });
+  });
+  renderPaperTables(files);
+  return notes;
+}
+
+function renderAll() {
+  renderMachineList();
+  if (selectedTask === "new") return;
+  if (selectedTask) {
+    const shard = tasksFor(selectedMachine).find((item) => taskId(item) === selectedTask);
+    if (shard) fillTask(shard);
+    else showMachineHome();
+    return;
+  }
+  document.getElementById("machineTitle").textContent = selectedMachine || "机器";
+}
+
+function applyMode() {
+  const machinesMode = mode === "machines";
+  document.getElementById("modeMachines").classList.toggle("active", machinesMode);
+  document.getElementById("modeAnalysis").classList.toggle("active", !machinesMode);
+  document.getElementById("machineList").classList.toggle("hidden", !machinesMode);
+  document.getElementById("machinePanel").classList.toggle("hidden", !machinesMode);
+  document.getElementById("analysisPanel").classList.toggle("hidden", machinesMode);
+}
+
+function selectMachine(machineId) {
+  selectedMachine = machineId;
+  form.elements.machine_id.value = machineId;
+  collapsed[machineId] = false;
+  showMachineHome();
+  renderMachineList();
+  if (mode === "machines") refreshRemoteStatus();
+}
+
+function setMode(next) {
+  mode = next;
+  applyMode();
+  if (mode === "machines" && selectedMachine) refreshRemoteStatus();
+}
+
+function statusText(data) {
+  if (!data || data.ok === false) return "远程状态检查失败：" + ((data && data.error) || "未知原因");
+  if (data.running && data.running_job_id) {
+    return "远程正在运行：" + data.running_job_id + "\n" + (data.detail || "有进程在运行");
+  }
+  if (data.running) return "远程有进程，但进程里没有任务编号\n" + (data.detail || "有进程在运行");
+  return "远程已停止";
+}
+
+function renderRemoteStatus() {
+  const box = document.getElementById("remoteStatus");
+  const data = remoteProbe;
+  if (!data || data.ok === false) {
+    box.textContent = statusText(data);
+    return;
+  }
+  const taskOpen = selectedTask && selectedTask !== "new" && !document.getElementById("taskView").classList.contains("hidden");
+  if (!taskOpen) {
+    box.textContent = statusText(data);
+    return;
+  }
+  const shard = tasksFor(selectedMachine).find((item) => taskId(item) === selectedTask);
+  if (!shard) {
+    box.textContent = statusText(data);
+    return;
+  }
+  const status = displayStatus(shard);
+  if (status === "running") {
+    const lines = owningProcesses(shard).map((proc) => proc.command);
+    box.textContent = "远程正在运行：" + taskId(shard) + "\n" + (lines.join("\n") || data.detail || "有进程在运行");
+    return;
+  }
+  box.textContent = statusLabel(status);
+}
+
+async function refreshRemoteStatus() {
+  const box = document.getElementById("remoteStatus");
+  if (mode !== "machines" || !form.elements.machine_id.value) return {ok: false};
+  box.textContent = "正在检查远程状态…";
+  try {
+    const machineId = form.elements.machine_id.value;
+    const response = await fetch("/api/status", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({machine_id: machineId})
+    });
+    const data = await response.json();
+    if (!response.ok || !data || data.ok === false) {
+      box.textContent = statusText(data && data.ok === false ? data : {ok: false, error: (data && data.error) || response.status});
+      renderMachineList();
+      return data;
+    }
+    data.machine_id = machineId;
+    remoteProbe = data;
+    renderMachineList();
+    renderRemoteStatus();
+    if (selectedTask && selectedTask !== "new" && selectedMachine) {
+      const shard = tasksFor(selectedMachine).find((item) => taskId(item) === selectedTask);
+      const view = document.getElementById("taskView");
+      if (shard && view && !view.classList.contains("hidden")) fillTask(shard);
+    }
+    return data;
+  } catch (err) {
+    box.textContent = "远程状态检查失败：" + err;
+    return {ok: false, error: String(err)};
   }
 }
 
-function render(bundle) {
-  const shards = (bundle && bundle.shards) || [];
-  const summary = (bundle && bundle.summary) || {};
-  document.getElementById("summary").textContent =
-    "机器 " + (summary.machine_count || 0) + " 台，分片 " + (summary.total_shards || shards.length || 0) + " 条";
-  const rows = document.getElementById("rows");
-  rows.innerHTML = "";
-  shards.forEach((shard) => {
-    const tr = document.createElement("tr");
-    const output = (shard.log_tail || shard.notes || "").slice(0, 400);
-    tr.innerHTML = "<td><code>" + (shard.machine_id || "") + "</code></td>"
-      + "<td><code>" + (shard.task_key || "") + "</code></td>"
-      + "<td>" + (shard.status || "") + "</td>"
-      + "<td>" + (shard.updated_at || shard.finished_at || "") + "</td>"
-      + "<td><code>" + output.replace(/</g, "&lt;") + "</code></td>";
-    rows.appendChild(tr);
+async function loadTaskOutputs() {
+  const response = await fetch("/api/task-outputs");
+  const data = await response.json();
+  if (!response.ok) return false;
+  const files = [];
+  ((data && data.machines) || []).forEach((machine) => {
+    (machine.files || []).forEach((file) => {
+      const copy = Object.assign({}, file);
+      copy.machine_id = machine.machine_id;
+      files.push(copy);
+    });
   });
+  taskOutputs = files;
+  return true;
 }
 
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const payload = {
-    job_id: form.elements.job_id.value,
-    machine_id: form.elements.machine_id.value,
-    kind: form.elements.kind.value,
-    command: form.elements.command.value,
-    model: form.elements.model.value,
-    layer: Number(form.elements.layer.value),
-    dataset: form.elements.dataset.value,
-    method: form.elements.method.value,
-    stage: "ping",
-    task_key: "ping"
-  };
-  show("正在下发…");
-  const response = await fetch("/api/jobs", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(payload)
-  });
-  const data = await response.json();
-  show(response.ok ? ("已推送到 main：" + data.job.job_id) : ("下发失败：" + (data.error || response.status)));
-});
-
-document.getElementById("refreshBtn").addEventListener("click", async () => {
-  show("正在抓取 results/* …");
+async function refreshResults(options) {
+  const quiet = options && options.quiet;
   const response = await fetch("/api/results/refresh", {method: "POST"});
   const data = await response.json();
   if (!response.ok) {
     show("刷新失败：" + (data.error || response.status));
+    return false;
+  }
+  bundle = data.results || bundle;
+  await loadTaskOutputs();
+  renderAll();
+  if (!quiet) show("已刷新，分片 " + data.shard_count + " 个。");
+  return true;
+}
+
+async function refreshAnalysis() {
+  const box = document.getElementById("analysisMessage");
+  const button = document.getElementById("analysisRefreshBtn");
+    box.textContent = "正在同步各 results 分支的任务结果…";
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/analysis", {method: "POST"});
+    const data = await response.json();
+    if (!response.ok) {
+      box.textContent = "刷新失败：" + (data.error || response.status);
+      return;
+    }
+    const notes = renderAnalysis(data) || [];
+    const count = ((data.machines) || []).reduce((sum, machine) => sum + ((machine.files || []).length), 0);
+    box.textContent = (notes.length ? notes.join("\n") + "\n" : "") + "已读取本地任务结果 " + count + " 个。";
+  } catch (err) {
+    box.textContent = "刷新失败：" + err;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function fillCursorModels(models) {
+  const select = document.getElementById("cursorModel");
+  const current = select.value || "composer-2.5";
+  const ids = (models || []).filter((item) => typeof item === "string" && item.trim());
+  if (ids.indexOf("composer-2.5") < 0) ids.unshift("composer-2.5");
+  select.innerHTML = "";
+  ids.forEach((id) => {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = id;
+    select.appendChild(option);
+  });
+  select.value = ids.indexOf(current) >= 0 ? current : "composer-2.5";
+}
+
+async function loadCursorModels() {
+  const typed = document.getElementById("cursorApiKey").value.trim();
+  const status = document.getElementById("localCursorStatus");
+  status.textContent = "正在读取 Cursor 模型…";
+  try {
+    const response = await fetch("/api/cursor-models", {
+      method: typed ? "POST" : "GET",
+      headers: typed ? {"Content-Type": "application/json"} : undefined,
+      body: typed ? JSON.stringify({cursor_api_key: typed}) : undefined
+    });
+    const data = await response.json();
+    if (!response.ok || data.ok === false) {
+      status.textContent = data.error || "读取模型失败";
+      return;
+    }
+    if (typed) {
+      cursorApiKeySet = true;
+      document.getElementById("cursorApiKey").value = "";
+      document.getElementById("cursorKeyHint").textContent = "已保存可选的 CURSOR_API_KEY。留空则用本机已登录的 cursor-agent。";
+    }
+    fillCursorModels(data.models);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = "读取模型失败：" + err;
+  }
+}
+
+function stopLocalEvalPoll() {
+  if (localEvalTimer) {
+    clearTimeout(localEvalTimer);
+    localEvalTimer = null;
+  }
+}
+
+function localEvalGroupLine(group) {
+  const done = Number(group && group.done) || 0;
+  const total = Number(group && group.total) || 0;
+  const level = (group && group.level) || "";
+  if (group && group.status === "done") return level + " " + done + " / " + total + " 完成";
+  const concept = group && group.concept_id ? "（" + group.concept_id + "）" : "";
+  return level + " 正在评分 " + done + " / " + total + concept;
+}
+
+function localEvalProgressText(job) {
+  const groups = Array.isArray(job && job.groups) ? job.groups.filter((group) => group && group.level) : [];
+  const done = Number(job && job.done) || 0;
+  const total = Number(job && job.total) || 0;
+  if (groups.length) {
+    const head = total ? ("正在评分 " + done + " / " + total) : "正在准备本地评分…";
+    return [head].concat(groups.map(localEvalGroupLine)).join("\n");
+  }
+  const concept = job && job.concept_id ? "（" + job.concept_id + "）" : "";
+  return total ? ("正在评分 " + done + " / " + total + concept) : "正在准备本地评分…";
+}
+
+function runningEvalFor(jobId) {
+  return runningLocalEvals.find((job) => job.job_id === jobId) || null;
+}
+
+function taskViewOpen() {
+  return !document.getElementById("taskView").classList.contains("hidden");
+}
+
+function paintSidebarEvalProgress() {
+  document.querySelectorAll(".task-list .task").forEach((item) => {
+    const state = item.querySelector(".task-status");
+    if (!state || !state.dataset.baseStatus) return;
+    const running = runningEvalFor(item.dataset.jobId || "");
+    state.textContent = state.dataset.baseStatus + (running ? " · " + localEvalProgressText(running) : "");
+  });
+}
+
+function updateLocalEvalPageHint() {
+  const taskOpen = taskViewOpen();
+  const pending = runningLocalEvals.filter((job) => !(taskOpen && job.job_id === selectedTask));
+  if (!pending.length) {
+    if (message.dataset.localEval === "1") {
+      message.textContent = "";
+      delete message.dataset.localEval;
+    }
     return;
   }
-  render(data.results);
-  show("已刷新，分片 " + data.shard_count + " 个。");
+  if (message.textContent && message.dataset.localEval !== "1") return;
+  message.dataset.localEval = "1";
+  message.textContent = pending.map((job) => job.job_id + " " + localEvalProgressText(job)).join("；");
+}
+
+function selectCursorModel(model) {
+  if (!model) return;
+  const select = document.getElementById("cursorModel");
+  if (![...select.options].some((option) => option.value === model)) {
+    const option = document.createElement("option");
+    option.value = model;
+    option.textContent = model;
+    select.appendChild(option);
+  }
+  select.value = model;
+}
+
+function attachOpenTaskEval() {
+  const box = document.getElementById("localCursorBox");
+  const status = document.getElementById("localCursorStatus");
+  const button = document.getElementById("localCursorStart");
+  const openId = taskViewOpen() && currentTaskShard ? taskId(currentTaskShard) : "";
+  const job = runningEvalFor(openId);
+  if (!job) {
+    if (localEvalAutoJob && localEvalAutoJob !== openId) {
+      box.classList.add("hidden");
+      button.disabled = false;
+      if (status.dataset.localEval === "1") {
+        status.textContent = "";
+        delete status.dataset.localEval;
+      }
+      localEvalAutoJob = "";
+    }
+    updateLocalEvalPageHint();
+    return;
+  }
+  localEvalAutoJob = job.job_id;
+  box.classList.remove("hidden");
+  button.disabled = true;
+  selectCursorModel(job.model);
+  status.dataset.localEval = "1";
+  status.textContent = localEvalProgressText(job);
+  updateLocalEvalPageHint();
+}
+
+async function applyFinishedLocalEval(jobId) {
+  const response = await fetch("/api/local-eval-status?job_id=" + encodeURIComponent(jobId));
+  const data = await response.json();
+  runningLocalEvals = runningLocalEvals.filter((job) => job.job_id !== jobId);
+  seenRunningEvalIds.delete(jobId);
+  paintSidebarEvalProgress();
+  const viewing = taskViewOpen() && currentTaskShard && taskId(currentTaskShard) === jobId;
+  const status = document.getElementById("localCursorStatus");
+  const button = document.getElementById("localCursorStart");
+  if (data && data.status === "running") {
+    runningLocalEvals.push(data);
+    seenRunningEvalIds.add(jobId);
+    paintSidebarEvalProgress();
+    attachOpenTaskEval();
+    return;
+  }
+  if (!viewing) {
+    updateLocalEvalPageHint();
+    if (data && data.status === "done") await refreshResults({quiet: true});
+    else if (data && data.status === "error" && (!message.textContent || message.dataset.localEval === "1")) {
+      message.dataset.localEval = "1";
+      message.textContent = jobId + " " + (data.error || "本地评分失败");
+    }
+    return;
+  }
+  button.disabled = false;
+  status.dataset.localEval = "1";
+  if (!data || data.status === "idle") {
+    status.textContent = "";
+    updateLocalEvalPageHint();
+    return;
+  }
+  if (data.status === "done") {
+    status.textContent = "本地评分已写回结果分支。正在刷新…";
+    await refreshResults({quiet: true});
+    if (taskViewOpen() && currentTaskShard && taskId(currentTaskShard) === jobId) {
+      status.textContent = "本地评分完成。";
+    }
+    return;
+  }
+  status.textContent = data.error || "本地评分失败";
+}
+
+async function watchLocalEvals() {
+  stopLocalEvalPoll();
+  try {
+    const response = await fetch("/api/local-eval-status");
+    const data = await response.json();
+    const jobs = Array.isArray(data && data.jobs) ? data.jobs : [];
+    const currentIds = new Set(jobs.map((job) => job.job_id));
+    const finished = [...seenRunningEvalIds].filter((id) => id && !currentIds.has(id));
+    runningLocalEvals = jobs;
+    seenRunningEvalIds = currentIds;
+    paintSidebarEvalProgress();
+    attachOpenTaskEval();
+    for (const id of finished) await applyFinishedLocalEval(id);
+    if (runningLocalEvals.length) localEvalTimer = setTimeout(watchLocalEvals, 2000);
+  } catch (err) {
+    if (runningLocalEvals.length) localEvalTimer = setTimeout(watchLocalEvals, 2000);
+  }
+}
+
+async function startLocalCursorEval() {
+  if (!currentTaskShard) return;
+  const typed = document.getElementById("cursorApiKey").value.trim();
+  const button = document.getElementById("localCursorStart");
+  button.disabled = true;
+  stopLocalEvalPoll();
+  document.getElementById("localCursorStatus").textContent = "正在启动本地评分…";
+  try {
+    const response = await fetch("/api/local-eval", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        machine_id: currentTaskShard.machine_id || selectedMachine,
+        job_id: taskId(currentTaskShard),
+        model: document.getElementById("cursorModel").value || "composer-2.5",
+        cursor_api_key: typed
+      })
+    });
+    const data = await response.json();
+    if (!response.ok || data.ok === false) {
+      button.disabled = false;
+      document.getElementById("localCursorStatus").textContent = data.error || "没有开始评分";
+      return;
+    }
+    if (typed) {
+      cursorApiKeySet = true;
+      document.getElementById("cursorApiKey").value = "";
+    }
+    localEvalAutoJob = data.job_id || taskId(currentTaskShard);
+    watchLocalEvals();
+  } catch (err) {
+    button.disabled = false;
+    document.getElementById("localCursorStatus").textContent = "没有开始评分：" + err;
+  }
+}
+
+document.getElementById("evaluateCheck").addEventListener("change", updateEvalEnvUI);
+form.elements.command.addEventListener("change", () => {
+  if (form.elements.multiplier) form.elements.multiplier.value = defaultMultiplier(form.elements.command.value);
+});
+document.getElementById("evalOnlyBtn").addEventListener("click", () => openEvalOnly(currentTaskShard));
+document.getElementById("localCursorBtn").addEventListener("click", () => {
+  const box = document.getElementById("localCursorBox");
+  box.classList.toggle("hidden");
+  if (!box.classList.contains("hidden")) loadCursorModels();
+});
+document.getElementById("localCursorStart").addEventListener("click", startLocalCursorEval);
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const isEvalOnly = formMode === "eval_only";
+  const needEval = isEvalOnly || document.getElementById("evaluateCheck").checked;
+  let evalDirs = [];
+  if (isEvalOnly && form.elements.eval_dirs.value) {
+    try {
+      const parsed = JSON.parse(form.elements.eval_dirs.value);
+      if (Array.isArray(parsed)) evalDirs = parsed.filter((item) => typeof item === "string" && item.trim());
+    } catch (_err) {
+      evalDirs = [];
+    }
+  }
+  const payload = {
+    machine_id: form.elements.machine_id.value,
+    kind: form.elements.kind.value,
+    command: form.elements.command.value,
+    model: form.elements.model.value,
+    layer: form.elements.layer.value === "" ? "" : Number(form.elements.layer.value),
+    dataset: form.elements.dataset.value,
+    multiplier: form.elements.multiplier.value === "" ? "" : Number(form.elements.multiplier.value),
+    generate_response: isEvalOnly ? "false" : "true",
+    evaluate: needEval ? "true" : "false",
+    target_job_id: isEvalOnly ? form.elements.target_job_id.value : "",
+    eval_dirs: evalDirs,
+    stage: "ping",
+    task_key: "ping"
+  };
+  if (needEval) {
+    payload.eval_base_url = form.elements.eval_base_url.value.trim();
+    payload.eval_api_key = form.elements.eval_api_key.value.trim();
+    payload.eval_model = form.elements.eval_model.value.trim();
+    if (!payload.eval_base_url) {
+      show("开启评分前请填写 BASE_URL。");
+      return;
+    }
+    if (!payload.eval_api_key && !evalApiKeySet) {
+      show("首次开启评分请填写 API_KEY（仅保存在本机，不会写入仓库）。");
+      return;
+    }
+  }
+  const submitButton = form.querySelector("button[type=submit]");
+  submitButton.disabled = true;
+  let terminate = false;
+  try {
+    while (true) {
+      if (terminate) payload.terminate = true;
+      show(terminate ? "正在终止当前任务并下发…" : "正在检查远程状态并下发…");
+      const response = await fetch("/api/jobs", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (data.needs_confirm && !terminate) {
+        const detail = data.detail || "远程仍有任务在运行";
+        const accepted = window.confirm("远程仍有任务在运行：\n" + detail + "\n\n是否终止当前任务再下发？");
+        if (!accepted) {
+          show("已取消下发，远程任务继续运行。");
+          refreshRemoteStatus();
+          return;
+        }
+        terminate = true;
+        continue;
+      }
+      const wake = data.wake || {};
+      let wakeText = "";
+      if (response.ok && wake.ok) wakeText = (wake.detail || "已发送") + "。";
+      else if (response.ok) wakeText = "唤醒失败：" + (wake.error || "未知原因");
+      if (response.ok && data.job && data.job.job_id) {
+        if (needEval) {
+          if (payload.eval_base_url) defaultConfig.eval_base_url = payload.eval_base_url;
+          if (payload.eval_model) defaultConfig.eval_model = payload.eval_model;
+          if (payload.eval_api_key) {
+            evalApiKeySet = true;
+            defaultConfig.eval_api_key_set = true;
+            form.elements.eval_api_key.value = "";
+            updateEvalEnvUI();
+          }
+        }
+        document.getElementById("jobId").textContent = data.job.job_id;
+        pendingJob = {
+          machine_id: payload.machine_id,
+          instance_id: data.job.job_id,
+          status: "running",
+          kind: payload.kind,
+          command: payload.command,
+          model: payload.model,
+          layer: payload.layer,
+          domain: payload.dataset,
+          method: payload.method,
+          generate_response: payload.generate_response,
+          evaluate: payload.evaluate,
+          target_job_id: payload.target_job_id
+        };
+        renderMachineList();
+      }
+      show(response.ok ? ("已推送到 main：" + data.job.job_id + "。" + wakeText) : ("下发失败：" + (data.error || response.status)));
+      refreshRemoteStatus();
+      return;
+    }
+  } finally {
+    submitButton.disabled = false;
+  }
 });
 
-loadDefaults().then(() => fetch("/api/results").then((r) => r.json()).then(render));
+document.getElementById("configBack").addEventListener("click", () => {
+  showMachineHome();
+  renderMachineList();
+});
+
+document.getElementById("refreshBtn").addEventListener("click", async () => {
+  show("正在抓取 results/* 并检查远程状态…");
+  const statusTask = refreshRemoteStatus();
+  await refreshResults();
+  await statusTask;
+});
+
+document.getElementById("analysisRefreshBtn").addEventListener("click", refreshAnalysis);
+
+document.getElementById("modeMachines").addEventListener("click", () => setMode("machines"));
+document.getElementById("modeAnalysis").addEventListener("click", () => setMode("analysis"));
+
+async function startDashboard() {
+  try {
+    const machineResponse = await fetch("/api/machines");
+    const machineData = await machineResponse.json();
+    await loadDefaults();
+    machines = (machineData && machineData.machines) || [];
+    if (!machines.length && form.elements.machine_id.value) machines = [form.elements.machine_id.value];
+    selectedMachine = machines[0] || form.elements.machine_id.value;
+    form.elements.machine_id.value = selectedMachine;
+    applyMode();
+    await refreshResults({quiet: true});
+    refreshRemoteStatus();
+    watchLocalEvals();
+  } catch (err) {
+    show("打开页面时没能抓取结果分支：" + err);
+  }
+}
+
+startDashboard();
 </script>
 </body>
 </html>

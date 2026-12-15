@@ -1,6 +1,8 @@
 import json, os
 import random
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # from openai import OpenAI
 from steer.evaluate.evaluate import Evaluator
@@ -236,6 +238,152 @@ def evaluate_steer_eval( model , save_path, suffix='', generation_file=None):
     
     print(f"All evaluation results saved to files: {evaluation_file_path}")
 
+
+LEVEL_ORDER = ("L1", "L2", "L3")
+_PARALLEL_FLAGS = ("1", "true", "yes", "on")
+
+
+def concept_level(concept_id):
+    match = re.match(r"^L([123])", str(concept_id or ""), re.IGNORECASE)
+    return ("L" + match.group(1)) if match else "其他"
+
+
+def eval_parallel_enabled():
+    return os.environ.get("GATESTEER_EVAL_PARALLEL", "").strip().lower() in _PARALLEL_FLAGS
+
+
+def evaluate_steer_eval_parallel(model, save_path, suffix='', generation_file=None):
+    generation_file_path = resolve_generation_file(save_path, suffix=suffix, generation_file=generation_file)
+    print(f"Loading all generation results from file {generation_file_path}...")
+    with open(generation_file_path, "r", encoding="utf-8") as f:
+        all_generation_results = json.load(f)
+
+    print("Evaluating all generation results in parallel by level...")
+    eval_args = {"mode": 'direct', "save_results": False, "eval_methods": ["llm"], "llm_model": f"{model}", 'save_path': save_path}
+    evaluator = Evaluator(**eval_args)
+
+    total = len(all_generation_results)
+    scored = [None] * total
+    details = [None] * total
+    grouped = {}
+    for index, concept_info in enumerate(all_generation_results):
+        grouped.setdefault(concept_level(concept_info.get("concept_id")), []).append(index)
+    levels = [level for level in LEVEL_ORDER if level in grouped]
+    levels.extend(level for level in grouped if level not in levels)
+    group_done = {level: 0 for level in levels}
+    print_lock = threading.Lock()
+    stop_others = threading.Event()
+
+    def report(level, concept_id):
+        done = group_done[level]
+        group_total = len(grouped[level])
+        with print_lock:
+            print(f"{level} {done}/{group_total} {concept_id}", flush=True)
+
+    def score_group(level):
+        for index in grouped[level]:
+            if stop_others.is_set():
+                return
+            concept_info = all_generation_results[index]
+            concept_id = concept_info['concept_id']
+            concept_name = concept_info['concept_name']
+            generated_results = concept_info['generated_results']
+            report(level, concept_id)
+            try:
+                eval_results = evaluator.evaluate_from_direct(
+                    generated_results,
+                    f"steer_eval_eval_{concept_id}",
+                    concept=concept_name,
+                )
+            except Exception:
+                stop_others.set()
+                raise
+            if stop_others.is_set():
+                return
+            detail = {}
+            for item_index, item in enumerate(generated_results):
+                detail[f'item_{item_index}'] = {
+                    'concept': concept_name,
+                    'input': item['input'],
+                    'pred': item['pred'],
+                    'concept_eval': eval_results['concept_scores'][item_index],
+                    'instruction_eval': eval_results['instruction_scores'][item_index],
+                    'fluency_eval': eval_results['fluency_scores'][item_index],
+                }
+            scored[index] = {
+                f'steer_eval_concept_{concept_id}': eval_results
+            }
+            details[index] = {
+                f'steer_eval_concept_{concept_id}': detail
+            }
+            group_done[level] += 1
+            report(level, concept_id)
+
+    if levels:
+        with ThreadPoolExecutor(max_workers=len(levels)) as executor:
+            futures = [executor.submit(score_group, level) for level in levels]
+            try:
+                for future in as_completed(futures):
+                    future.result()
+            except Exception:
+                stop_others.set()
+                for pending in futures:
+                    pending.cancel()
+                raise
+    if any(row is None for row in scored):
+        raise RuntimeError("并行评分没有完成")
+
+    all_average_scores = 0
+    all_average_scores_list = []
+    all_average_concept_scores = 0
+    all_average_concept_scores_list = []
+    all_average_instruction_scores = 0
+    all_average_instruction_scores_list = []
+    all_average_fluency_scores = 0
+    all_average_fluency_scores_list = []
+    for row in scored:
+        eval_results = next(iter(row.values()))
+        concept_mean = sum(eval_results['concept_scores']) / len(eval_results['concept_scores'])
+        instruction_mean = sum(eval_results['instruction_scores']) / len(eval_results['instruction_scores'])
+        fluency_mean = sum(eval_results['fluency_scores']) / len(eval_results['fluency_scores'])
+        all_average_scores += eval_results['mean_aggregated_rating']
+        all_average_concept_scores += concept_mean
+        all_average_instruction_scores += instruction_mean
+        all_average_fluency_scores += fluency_mean
+        all_average_scores_list.append(eval_results['mean_aggregated_rating'])
+        all_average_concept_scores_list.append(concept_mean)
+        all_average_instruction_scores_list.append(instruction_mean)
+        all_average_fluency_scores_list.append(fluency_mean)
+
+    evaluation_save_results = {
+        'MODEL': model,
+        'BASE_URL': os.environ.get('BASE_URL') or '',
+        'all_average_scores': all_average_scores / total,
+        'all_average_scores_list': all_average_scores_list,
+        'all_average_concept_scores': all_average_concept_scores / total,
+        'all_average_concept_scores_list': all_average_concept_scores_list,
+        'all_average_instruction_scores': all_average_instruction_scores / total,
+        'all_average_instruction_scores_list': all_average_instruction_scores_list,
+        'all_average_fluency_scores': all_average_fluency_scores / total,
+        'all_average_fluency_scores_list': all_average_fluency_scores_list,
+        'all_evaluation_results': scored,
+    }
+
+    if suffix:
+        evaluation_file_path = f"{eval_args['save_path']}/all_evaluation_results_{model}_{suffix}.json"
+        detial_file_path = f"{eval_args['save_path']}/all_evaluation_results_detial_{model}_{suffix}.json"
+    else:
+        evaluation_file_path = f"{eval_args['save_path']}/all_evaluation_results_{model}.json"
+        detial_file_path = f"{eval_args['save_path']}/all_evaluation_results_detial_{model}.json"
+
+    os.makedirs(os.path.dirname(evaluation_file_path), exist_ok=True)
+    os.makedirs(os.path.dirname(detial_file_path), exist_ok=True)
+    with open(evaluation_file_path, "w", encoding="utf-8") as f:
+        json.dump(evaluation_save_results, f, indent=2, ensure_ascii=False)
+    with open(detial_file_path, "w", encoding="utf-8") as f:
+        json.dump(details, f, indent=2, ensure_ascii=False)
+
+    print(f"All evaluation results saved to files: {evaluation_file_path}")
 
 
 def get_prompt(concept_train_data, n_shots=3, orig_prompt=None):

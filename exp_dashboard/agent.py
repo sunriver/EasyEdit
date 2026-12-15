@@ -150,7 +150,7 @@ def normalize_eval_dirs(raw):
     return cleaned
 
 
-def command_env(job, base_env=None):
+def command_env(job, base_env=None, archive_dirs=None):
     env = dict(os.environ if base_env is None else base_env)
     env["PYTHONUNBUFFERED"] = "1"
     for field, env_name in (
@@ -162,54 +162,28 @@ def command_env(job, base_env=None):
             text = "true" if value is True else ("false" if value is False else str(value).strip().lower())
             if text:
                 env[env_name] = text
-    eval_dirs = normalize_eval_dirs(job.get("eval_dirs") if isinstance(job, dict) else None)
-    if eval_dirs:
-        env["GATESTEER_EVAL_DIRS"] = ":".join(eval_dirs)
+    for field, env_name in (
+        ("model", "GATESTEER_MODEL"),
+        ("layer", "GATESTEER_LAYER"),
+        ("dataset", "GATESTEER_DATASET"),
+        ("method", "GATESTEER_METHOD"),
+        ("multiplier", "GATESTEER_MULTIPLIER"),
+    ):
+        value = job.get(field) if isinstance(job, dict) else None
+        if value not in (None, ""):
+            text = str(value).strip()
+            if text:
+                env[env_name] = text
+    if archive_dirs:
+        env["GATESTEER_EVAL_DIRS"] = ":".join(Path(path).resolve().as_posix() for path in archive_dirs)
+    else:
+        eval_dirs = normalize_eval_dirs(job.get("eval_dirs") if isinstance(job, dict) else None)
+        if eval_dirs:
+            env["GATESTEER_EVAL_DIRS"] = ":".join(eval_dirs)
     return env
 
 
-def restore_eval_dirs(worktree, job):
-    eval_dirs = normalize_eval_dirs(job.get("eval_dirs") if isinstance(job, dict) else None)
-    target = str((job.get("target_job_id") if isinstance(job, dict) else "") or "").strip()
-    if not eval_dirs or not target:
-        return 0
-    token = safe_token(target, 96)
-    repo_root = REPO_ROOT.resolve()
-    restored = 0
-    for rel_dir in eval_dirs:
-        dest_dir = (REPO_ROOT / rel_dir).resolve()
-        if dest_dir != repo_root and repo_root not in dest_dir.parents:
-            continue
-        has_local = dest_dir.is_dir() and any(
-            (dest_dir / name).is_file()
-            for name in (
-                "all_generation_results_valid.json",
-                "all_generation_results.json",
-                "all_generation_results_generation.json",
-            )
-        )
-        if has_local:
-            continue
-        src_dir = worktree / TASK_OUTPUT_PREFIX / token / rel_dir
-        if not src_dir.is_dir():
-            continue
-        copied_here = 0
-        for item in sorted(src_dir.iterdir()):
-            if not item.is_file():
-                continue
-            if item.name == "all_generation_results.json" or (
-                item.name.startswith("all_generation_results_") and item.name.endswith(".json")
-            ):
-                dest_dir.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(item, dest_dir / item.name)
-                copied_here += 1
-        if copied_here:
-            restored += copied_here
-            print("[agent] restored %d archived generation file(s) to %s" % (copied_here, rel_dir), flush=True)
-    return restored
-
-
-def execute_command(job):
+def execute_command(job, archive_dirs=None):
     command = job.get("command") or ""
     log_dir = SCRIPT_DIR / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -218,7 +192,7 @@ def execute_command(job):
         log_path.write_text("no command\n", encoding="utf-8")
         return 0, log_path
     print("[agent] run:", command, flush=True)
-    env = command_env(job)
+    env = command_env(job, archive_dirs=archive_dirs)
     process = subprocess.Popen(
         command,
         cwd=str(REPO_ROOT),
@@ -239,6 +213,83 @@ def execute_command(job):
 
 TASK_OUTPUT_PREFIX = "exp_dashboard/data/task_outputs"
 GENERATION_ROOTS = ("examples/generation", "generation")
+TEST_GENERATION_NAMES = (
+    "all_generation_results.json",
+    "all_generation_results_generation.json",
+    "all_generation_results_test.json",
+)
+
+
+def job_flag(job, field, default):
+    value = job.get(field) if isinstance(job, dict) else None
+    if value in (None, ""):
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() not in ("0", "false", "no")
+
+
+def is_eval_only(job):
+    return not job_flag(job, "generate_response", True) and job_flag(job, "evaluate", False)
+
+
+def has_test_generation(directory):
+    return any((directory / name).is_file() for name in TEST_GENERATION_NAMES)
+
+
+def archived_eval_dirs(worktree, job):
+    """Absolute archive directories for an eval-only job. None when the job still generates text."""
+    if not is_eval_only(job):
+        return None
+    target = str((job.get("target_job_id") if isinstance(job, dict) else "") or "").strip()
+    rel_dirs = normalize_eval_dirs(job.get("eval_dirs") if isinstance(job, dict) else None)
+    if not target or not rel_dirs:
+        raise ValueError("单独评分没有当前任务的归档目录，未使用 main 上的公共生成目录")
+    root = (worktree / TASK_OUTPUT_PREFIX / safe_token(target, 96)).resolve()
+    found = []
+    for rel in rel_dirs:
+        src = (root / rel).resolve()
+        if src != root and root not in src.parents:
+            raise ValueError("归档目录越界：%s" % rel)
+        if not has_test_generation(src):
+            raise ValueError("当前任务 %s 的归档里没有测试集生成文件：%s" % (target, rel))
+        found.append(src)
+    return found
+
+
+def archive_snapshot(archive_dirs):
+    found = {}
+    for directory in archive_dirs or []:
+        if not Path(directory).is_dir():
+            continue
+        for path in Path(directory).iterdir():
+            if path.is_file() and generation_file_wanted(path):
+                stat = path.stat()
+                found[path.resolve()] = (stat.st_size, stat.st_mtime_ns)
+    return found
+
+
+def changed_archive_files(archive_dirs, before):
+    changed = []
+    for directory in archive_dirs or []:
+        if not Path(directory).is_dir():
+            continue
+        for path in sorted(Path(directory).iterdir()):
+            if not path.is_file() or not generation_file_wanted(path):
+                continue
+            stat = path.stat()
+            if before.get(path.resolve()) != (stat.st_size, stat.st_mtime_ns):
+                changed.append(path)
+    return changed
+
+
+def record_eval_failure(job, message):
+    log_dir = SCRIPT_DIR / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / ("%s.log" % job.get("job_id", "job"))
+    log_path.write_text(message + "\n", encoding="utf-8")
+    print("[agent] %s" % message, flush=True)
+    return 1, log_path
 
 
 def is_evaluation_summary(name):
@@ -307,7 +358,34 @@ def stage_task_outputs(worktree, label, relatives):
     return token
 
 
-def archive_generations(worktree, branch, machine_id, job_id, before, after, target_job_id=""):
+def stage_inplace_scores(worktree, job_id, target_job_id, changed_files):
+    if not changed_files:
+        return ""
+    target = str(target_job_id or "").strip()
+    target_token = safe_token(target, 96) if target else ""
+    job_token = safe_token(str(job_id), 96)
+    target_root = (worktree / TASK_OUTPUT_PREFIX / target_token).resolve() if target_token else None
+    to_add = []
+    for path in changed_files:
+        resolved = Path(path).resolve()
+        to_add.append(resolved.relative_to(worktree.resolve()).as_posix())
+        if (
+            target_root
+            and job_token != target_token
+            and is_evaluation_summary(resolved.name)
+            and (resolved == target_root or target_root in resolved.parents)
+        ):
+            dest = worktree / TASK_OUTPUT_PREFIX / job_token / resolved.relative_to(target_root)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(resolved, dest)
+            to_add.append(dest.relative_to(worktree.resolve()).as_posix())
+    if not to_add:
+        return ""
+    run(["git", "-C", str(worktree), "add", "-f", "--", *to_add])
+    return "inplace"
+
+
+def archive_generations(worktree, branch, machine_id, job_id, before, after, target_job_id="", inplace_files=None):
     labels = []
     if not outputs_already_archived(worktree) and before:
         existing = stage_task_outputs(
@@ -327,6 +405,8 @@ def archive_generations(worktree, branch, machine_id, job_id, before, after, tar
         synced = stage_task_outputs(worktree, target, eval_changed)
         if synced:
             labels.append(synced)
+    if stage_inplace_scores(worktree, job_id, target, inplace_files):
+        labels.append("inplace")
     if not labels:
         print("[agent] no generation files to archive for", job_id, flush=True)
         return
@@ -390,6 +470,8 @@ def write_shard(job, machine_id, status, log_path=None, exit_code=None, archive_
         args.extend(["--domain", str(job["dataset"])])
     if job.get("method"):
         args.extend(["--method", str(job["method"])])
+    if job.get("multiplier") not in (None, ""):
+        args.extend(["--multiplier", str(job["multiplier"])])
     run(args)
     shard_path = REPO_ROOT / shard_relative(machine_id, job_id)
     if not shard_path.is_file():
@@ -505,23 +587,32 @@ def process_one(machine_id, job_id=""):
     interrupt_other_running(worktree, machine_id, job_id)
     running_path = write_shard(job, machine_id, "running")
     publish_shard(running_path, machine_id, "running(%s): %s" % (machine_id, job_id))
-    restore_eval_dirs(worktree, job)
-    before = generation_index()
-    exit_code, log_path = execute_command(job)
+    archive_dirs = None
+    archive_before = {}
     archive_note = ""
     try:
-        archive_generations(
-            worktree,
-            "results/%s" % machine_id,
-            machine_id,
-            job_id,
-            before,
-            generation_index(),
-            target_job_id=str(job.get("target_job_id") or "").strip(),
-        )
-    except Exception as exc:
-        archive_note = "未归档: %s" % exc
-        print("[agent] archive failed: %s" % exc, file=sys.stderr, flush=True)
+        archive_dirs = archived_eval_dirs(worktree, job)
+    except ValueError as exc:
+        exit_code, log_path = record_eval_failure(job, str(exc))
+    else:
+        if archive_dirs:
+            archive_before = archive_snapshot(archive_dirs)
+        before = generation_index()
+        exit_code, log_path = execute_command(job, archive_dirs)
+        try:
+            archive_generations(
+                worktree,
+                "results/%s" % machine_id,
+                machine_id,
+                job_id,
+                before,
+                generation_index(),
+                target_job_id=str(job.get("target_job_id") or "").strip(),
+                inplace_files=changed_archive_files(archive_dirs, archive_before) if archive_dirs else None,
+            )
+        except Exception as exc:
+            archive_note = "未归档: %s" % exc
+            print("[agent] archive failed: %s" % exc, file=sys.stderr, flush=True)
     status = "completed" if exit_code == 0 else "failed"
     shard_path = write_shard(
         job,

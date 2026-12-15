@@ -10,7 +10,7 @@ from steer.vector_appliers.vector_applier import BaseVectorApplier
 from steer.evaluate.evaluate import Evaluator
 import os
 
-from steer.utils.steer_eval_utils import  color, process_orig, evaluate_steer_eval, load_steer_eval_datasets, get_prompt
+from steer.utils.steer_eval_utils import color, process_orig, evaluate_steer_eval, evaluate_steer_eval_parallel, eval_parallel_enabled, load_steer_eval_datasets, get_prompt
 
 MODEL = os.environ.get('EVAL_MODEL') or 'deepseek-flash'
 
@@ -118,6 +118,8 @@ def main(top_cfg: DictConfig):
                             vector_applier.hparams_dict[method].steer_vector_load_dir = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/caa_vector"
                     elif method == "reps_vector":
                         vector_applier.hparams_dict[method].steer_vector_load_dir = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/reps_vector"
+                    elif method == "reps":
+                        vector_applier.hparams_dict["reps"].steer_vector_load_dir = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/reps_vector"
                     else:
                         raise ValueError(f"Unknown method: {method}")
                     
@@ -166,8 +168,9 @@ def main(top_cfg: DictConfig):
 
     eval_model = os.environ.get('EVAL_MODEL') or MODEL
     eval_suffix = 'valid' if top_cfg.exp == 'valid' else ''
+    score = evaluate_steer_eval_parallel if eval_parallel_enabled() else evaluate_steer_eval
     if need_evaluate :
-        evaluate_steer_eval(
+        score(
             eval_model,
             top_cfg.generation_output_dir,
             suffix=eval_suffix,
@@ -178,7 +181,7 @@ def main(top_cfg: DictConfig):
         process_orig(top_cfg.generation_output_dir)
         base_save_path = top_cfg.generation_output_dir.rsplit('/', 1)[0] + '/base'
         if need_evaluate :
-            evaluate_steer_eval( eval_model , base_save_path)
+            score(eval_model, base_save_path)
 
 
 if __name__ == '__main__':
