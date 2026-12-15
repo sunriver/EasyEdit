@@ -1,0 +1,17 @@
+{
+  "machine_id": "develop-41-t4",
+  "kind": "ping",
+  "command": "cd examples && ./run_steer_eval_prompt.sh",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "prompt",
+  "multiplier": 0,
+  "stage": "ping",
+  "task_key": "ping",
+  "generate_response": "true",
+  "evaluate": "false",
+  "status": "pending",
+  "created_at": "2026-12-15T01:26:30Z",
+  "job_id": "ping_develop-41-t4_20261215T012630Z_45be0a"
+}
