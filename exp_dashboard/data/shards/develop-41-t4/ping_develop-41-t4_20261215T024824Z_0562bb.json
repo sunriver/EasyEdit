@@ -15,12 +15,12 @@
   "multiplier": 1,
   "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T024824Z_0562bb/generate_reps.yaml",
   "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T024824Z_0562bb/apply_reps.yaml",
-  "status": "running",
-  "exit_code": null,
+  "status": "failed",
+  "exit_code": 1,
   "started_at": "2026-12-15T02:48:53Z",
-  "updated_at": "2026-12-15T02:48:53Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-15T02:49:28Z",
+  "finished_at": "2026-12-15T02:49:28Z",
+  "duration_sec": 35,
   "command": "cd examples && ./run_steer_eval_reps.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261215T024824Z_0562bb kind=ping generate_response=true evaluate=false",
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "Concept L3_4 has 70 training items after adjustment.\nConcept L3_5 has 70 training items after adjustment.\nConcept L3_6 has 70 training items after adjustment.\nConcept L3_7 has 70 training items after adjustment.\nConcept L3_8 has 70 training items after adjustment.\nConcept L1_1 has 30 generation items.\nConcept L1_2 has 30 generation items.\nConcept L1_3 has 30 generation items.\nConcept L1_4 has 30 generation items.\nConcept L1_5 has 30 generation items.\nConcept L1_6 has 30 generation items.\nConcept L1_7 has 30 generation items.\nConcept L1_8 has 30 generation items.\nConcept L2_1 has 30 generation items.\nConcept L2_2 has 30 generation items.\nConcept L2_3 has 30 generation items.\nConcept L2_4 has 30 generation items.\nConcept L2_5 has 30 generation items.\nConcept L2_6 has 30 generation items.\nConcept L2_7 has 30 generation items.\nConcept L2_8 has 30 generation items.\nConcept L3_1 has 30 generation items.\nConcept L3_2 has 30 generation items.\nConcept L3_3 has 30 generation items.\nConcept L3_4 has 30 generation items.\nConcept L3_5 has 30 generation items.\nConcept L3_6 has 30 generation items.\nConcept L3_7 has 30 generation items.\nConcept L3_8 has 30 generation items.\nError executing job with overrides: ['model_name_or_path=../hf_models/gemma-2-2b-it', '+method=reps', '+use_pca=false', '+dataset=SteerEval/personality', 'steer_train_hparam_paths=[exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T024824Z_0562bb/generate_reps.yaml]', 'apply_steer_hparam_paths=[exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T024824Z_0562bb/apply_reps.yaml]', '+generate_vector=true', 'steer_vector_output_dirs=[vectors/gemma-2-2b-it/SteerEval/personality/f_steer_eval]', '+generate_response=false', 'steer_vector_load_dir=[vectors/gemma-2-2b-it/SteerEval/personality/f_steer_eval]', 'generation_output_dir=generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/reps/layer_20_multip_0', 'generate_orig_output=false', '+evaluate=false', '+vllm_enable=false', '+layers=[20]', '+multipliers=[0]', '+best_multip_path=None', '+exp=test']\nTraceback (most recent call last):\n  File \"/data/output/workspace_gpu2/EasyEdit/examples/steer_eval.py\", line 53, in main\n    vector_generator = BaseVectorGenerator(top_cfg)\n  File \"/data/output/workspace_gpu2/EasyEdit/steer/vector_generators/vector_generators.py\", line 15, in __init__\n    self.hparams_dict = load_generate_vector_hparams(top_cfg)\n  File \"/data/output/workspace_gpu2/EasyEdit/steer/utils/load_hparams.py\", line 69, in load_generate_vector_hparams\n    assert os.path.exists(hparam_path), f\"Hparam path {hparam_path} does not exist !\"\nAssertionError: Hparam path exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261215T024824Z_0562bb/generate_reps.yaml does not exist !\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace."
 }
