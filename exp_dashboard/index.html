@@ -88,7 +88,7 @@
       </div>
       <div class="msg" id="remoteStatus">正在检查远程状态…</div>
       <div class="msg" id="message"></div>
-      <p class="paper-note" id="machineHome">点左侧任务查看这次的配置，或点「创建新任务」。</p>
+      <p class="paper-note" id="machineHome">点左侧任务查看这次的配置，或点「创建新任务」「生成置信域」。</p>
       <div id="taskView" class="hidden">
         <div class="grid" id="taskFields"></div>
         <div class="task-actions hidden" id="taskActions">
@@ -147,6 +147,26 @@
         </div>
         <div class="actions">
           <button type="button" class="secondary" id="configBack">返回</button>
+          <button type="submit">确认下发</button>
+        </div>
+      </form>
+      <form id="trustRegionForm" class="hidden">
+        <input type="hidden" name="machine_id" />
+        <p class="paper-note">只拟合未引导解码残差上的置信域。不生成引导回复，也不评分。默认对准 T4 上的 Gemma-2-2B-it 第 20 层。</p>
+        <div class="grid">
+          <div><label>任务编号</label><div class="job-id" id="trustJobId">下发后生成</div></div>
+          <div><label>模型目录</label><input name="model_path" value="../hf_models/gemma-2-2b-it" /></div>
+          <div><label>精度</label><select name="dtype"><option value="float16" selected>float16</option><option value="bfloat16">bfloat16</option><option value="float32">float32</option></select></div>
+          <div><label>层</label><input name="layer" type="number" min="1" step="1" value="20" /></div>
+          <div><label>秩</label><input name="rank" type="number" min="1" max="128" step="1" value="128" /></div>
+          <div><label>分位数</label><input name="quantiles" value="0.85 0.90 0.95 0.99" /></div>
+          <div><label>训练问题目录</label><input name="prompts_dir" value="data/SteerEval" /></div>
+          <div><label>问题条数</label><input name="num_prompts" type="number" min="1" max="600" step="1" value="600" /></div>
+          <div><label>每条新 token 数</label><input name="max_new_tokens" type="number" min="1" max="128" step="1" value="64" /></div>
+          <div><label>输出</label><input name="out_path" value="vectors/gemma-2-2b-it/trust_region_layer_20.pt" /></div>
+        </div>
+        <div class="actions">
+          <button type="button" class="secondary" id="trustBack">返回</button>
           <button type="submit">确认下发</button>
         </div>
       </form>
@@ -451,6 +471,12 @@ function renderMachineList() {
     create.textContent = "创建新任务";
     create.addEventListener("click", () => openCreate(machineId));
     tasks.appendChild(create);
+    const trust = document.createElement("button");
+    trust.type = "button";
+    trust.className = "create-task" + (selectedTask === "trust" && machineId === selectedMachine ? " active" : "");
+    trust.textContent = "生成置信域";
+    trust.addEventListener("click", () => openTrustRegion(machineId));
+    tasks.appendChild(trust);
     tasksFor(machineId).forEach((shard) => {
       const item = document.createElement("button");
       const id = taskId(shard);
@@ -478,6 +504,7 @@ function showMachineHome() {
   document.getElementById("machineHome").classList.remove("hidden");
   document.getElementById("taskView").classList.add("hidden");
   document.getElementById("jobForm").classList.add("hidden");
+  document.getElementById("trustRegionForm").classList.add("hidden");
   document.getElementById("machineTitle").textContent = selectedMachine || "机器";
   if (remoteProbe) renderRemoteStatus();
   updateLocalEvalPageHint();
@@ -906,6 +933,7 @@ function openTask(machineId, id) {
   selectedTask = id;
   document.getElementById("machineHome").classList.add("hidden");
   document.getElementById("jobForm").classList.add("hidden");
+  document.getElementById("trustRegionForm").classList.add("hidden");
   document.getElementById("taskView").classList.remove("hidden");
   document.getElementById("machineTitle").textContent = id || "任务";
   if (shard) fillTask(shard);
@@ -920,6 +948,127 @@ function openTask(machineId, id) {
   if (mode === "machines") refreshRemoteStatus();
 }
 
+function openTrustRegion(machineId) {
+  selectedMachine = machineId;
+  const trustForm = document.getElementById("trustRegionForm");
+  trustForm.elements.machine_id.value = machineId;
+  collapsed[machineId] = false;
+  selectedTask = "trust";
+  document.getElementById("trustJobId").textContent = "下发后生成";
+  document.getElementById("machineHome").classList.add("hidden");
+  document.getElementById("taskView").classList.add("hidden");
+  document.getElementById("jobForm").classList.add("hidden");
+  trustForm.classList.remove("hidden");
+  document.getElementById("machineTitle").textContent = "生成置信域";
+  show("");
+  renderMachineList();
+  if (mode === "machines") refreshRemoteStatus();
+}
+
+document.getElementById("trustRegionForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const trustForm = event.currentTarget;
+  const modelPath = trustForm.elements.model_path.value.trim();
+  const dtype = trustForm.elements.dtype.value;
+  const layer = Number(trustForm.elements.layer.value);
+  const rank = Number(trustForm.elements.rank.value);
+  const quantiles = trustForm.elements.quantiles.value.trim();
+  const promptsDir = trustForm.elements.prompts_dir.value.trim();
+  const numPrompts = Number(trustForm.elements.num_prompts.value);
+  const maxNewTokens = Number(trustForm.elements.max_new_tokens.value);
+  const outPath = trustForm.elements.out_path.value.trim();
+  const modelName = modelPath.split("/").filter(Boolean).pop() || "";
+  const command = [
+    "cd examples && python precompute_trust_region.py",
+    "--model " + modelPath,
+    "--dtype " + dtype,
+    "--layer " + layer,
+    "--rank " + rank,
+    "--quantiles " + quantiles,
+    "--prompts_dir " + promptsDir,
+    "--num_prompts " + numPrompts,
+    "--max_new_tokens " + maxNewTokens,
+    "--out_path " + outPath
+  ].join(" ");
+  const payload = {
+    machine_id: trustForm.elements.machine_id.value,
+    kind: "trust_region",
+    command: command,
+    model: modelName,
+    model_path: modelPath,
+    dtype: dtype,
+    layer: layer,
+    rank: rank,
+    quantiles: quantiles,
+    prompts_dir: promptsDir,
+    num_prompts: numPrompts,
+    max_new_tokens: maxNewTokens,
+    out_path: outPath,
+    dataset: "SteerEval",
+    generate_response: "true",
+    evaluate: "false",
+    stage: "stage0",
+    task_key: "stage0__trust_region_2b"
+  };
+  const submitButton = trustForm.querySelector("button[type=submit]");
+  submitButton.disabled = true;
+  let terminate = false;
+  try {
+    while (true) {
+      if (terminate) payload.terminate = true;
+      show(terminate ? "正在终止当前任务并下发…" : "正在检查远程状态并下发…");
+      const response = await fetch("/api/jobs", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (data.needs_confirm && !terminate) {
+        const detail = data.detail || "远程仍有任务在运行";
+        const accepted = window.confirm("远程仍有任务在运行：\n" + detail + "\n\n是否终止当前任务再下发？");
+        if (!accepted) {
+          show("已取消下发，远程任务继续运行。");
+          refreshRemoteStatus();
+          return;
+        }
+        terminate = true;
+        continue;
+      }
+      const wake = data.wake || {};
+      let wakeText = "";
+      if (response.ok && wake.ok) wakeText = (wake.detail || "已发送") + "。";
+      else if (response.ok) wakeText = "唤醒失败：" + (wake.error || "未知原因");
+      if (response.ok && data.job && data.job.job_id) {
+        document.getElementById("trustJobId").textContent = data.job.job_id;
+        pendingJob = {
+          machine_id: payload.machine_id,
+          instance_id: data.job.job_id,
+          status: "running",
+          kind: payload.kind,
+          command: data.job.command || command,
+          model: payload.model,
+          layer: payload.layer,
+          domain: payload.dataset,
+          method: "precompute_tr",
+          generate_response: "true",
+          evaluate: "false"
+        };
+        renderMachineList();
+      }
+      show(response.ok ? ("已推送到 main：" + data.job.job_id + "。" + wakeText) : ("下发失败：" + (data.error || response.status)));
+      refreshRemoteStatus();
+      return;
+    }
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.getElementById("trustBack").addEventListener("click", () => {
+  showMachineHome();
+  renderMachineList();
+});
+
 function openCreate(machineId) {
   selectedMachine = machineId;
   formMode = "create";
@@ -931,6 +1080,7 @@ function openCreate(machineId) {
   document.getElementById("machineHome").classList.add("hidden");
   document.getElementById("taskView").classList.add("hidden");
   document.getElementById("jobForm").classList.remove("hidden");
+  document.getElementById("trustRegionForm").classList.add("hidden");
   document.getElementById("machineTitle").textContent = "创建新任务";
   show("");
   renderMachineList();

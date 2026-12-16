@@ -6,3 +6,6 @@ raw_inputs/
 .DS_Store
 __pycache__/
 *.pyc
+.venv/
+machines.local.json
+result_backups/

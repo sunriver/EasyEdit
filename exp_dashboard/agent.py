@@ -316,6 +316,58 @@ def generation_file_wanted(path):
     return "scores" in name
 
 
+def trust_region_index():
+    root = REPO_ROOT / "examples" / "vectors"
+    found = {}
+    if not root.is_dir():
+        return found
+    for path in root.rglob("trust_region_layer_*.pt"):
+        if not path.is_file() or ".ipynb_checkpoints" in path.parts:
+            continue
+        relative = path.relative_to(REPO_ROOT).as_posix()
+        stat = path.stat()
+        found[relative] = (stat.st_size, stat.st_mtime_ns)
+    return found
+
+
+def archive_trust_region(worktree, machine_id, job_id, before, after):
+    changed = [relative for relative in sorted(after) if before.get(relative) != after[relative]]
+    if not changed:
+        print("[agent] no trust region file to archive for", job_id, flush=True)
+        return
+    token = safe_token(job_id, 96)
+    base = worktree / TASK_OUTPUT_PREFIX / token
+    repo_root = REPO_ROOT.resolve()
+    copied = 0
+    for relative in changed:
+        source = (REPO_ROOT / relative).resolve()
+        if source != repo_root and repo_root not in source.parents:
+            continue
+        if not source.is_file() or source.suffix != ".pt" or not source.name.startswith("trust_region_layer_"):
+            continue
+        destination = base / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        copied += 1
+    if not copied:
+        return
+    run(["git", "-C", str(worktree), "add", "-f", "--", "%s/%s" % (TASK_OUTPUT_PREFIX, token)])
+    diff = run(
+        ["git", "-C", str(worktree), "diff", "--cached", "--quiet", "--", TASK_OUTPUT_PREFIX],
+        check=False,
+    )
+    if diff.returncode == 0:
+        return
+    run(
+        [
+            "git", "-C", str(worktree), "commit", "-m",
+            "archive(%s): %s" % (machine_id, job_id), "--", TASK_OUTPUT_PREFIX,
+        ]
+    )
+    run(["git", "-C", str(worktree), "push", "origin", "HEAD:results/%s" % machine_id])
+    print("[agent] archived trust region for", job_id, flush=True)
+
+
 def generation_index():
     found = {}
     for root_name in GENERATION_ROOTS:
@@ -609,6 +661,7 @@ def process_one(machine_id, job_id=""):
         if archive_dirs:
             archive_before = archive_snapshot(archive_dirs)
         before = generation_index()
+        trust_before = trust_region_index()
         exit_code, log_path = execute_command(job, archive_dirs)
         try:
             archive_generations(
@@ -621,6 +674,8 @@ def process_one(machine_id, job_id=""):
                 target_job_id=str(job.get("target_job_id") or "").strip(),
                 inplace_files=changed_archive_files(archive_dirs, archive_before) if archive_dirs else None,
             )
+            if "precompute_trust_region.py" in str(job.get("command") or ""):
+                archive_trust_region(worktree, machine_id, job_id, trust_before, trust_region_index())
         except Exception as exc:
             archive_note = "未归档: %s" % exc
             print("[agent] archive failed: %s" % exc, file=sys.stderr, flush=True)

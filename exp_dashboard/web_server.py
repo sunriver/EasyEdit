@@ -194,6 +194,8 @@ def clean_hparam_text(raw, method, label):
 
 def method_from_command(command):
     text = str(command or "")
+    if "precompute_trust_region.py" in text:
+        return "precompute_tr"
     for name, method in (
         ("run_steer_eval_prompt.sh", "prompt"),
         ("run_steer_eval_reps.sh", "reps"),
@@ -202,6 +204,64 @@ def method_from_command(command):
         if name in text:
             return method
     return ""
+
+
+def _positive_int(value, label, upper):
+    try:
+        if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+            raise ValueError("not an integer")
+        number = int(value)
+    except (TypeError, ValueError):
+        raise JobNotPublished(400, {"ok": False, "error": "%s必须是正整数，未下发" % label})
+    if number < 1 or number > upper:
+        raise JobNotPublished(400, {"ok": False, "error": "%s必须在 1 到 %s 之间，未下发" % (label, upper)})
+    return number
+
+
+def trust_region_command(payload):
+    model_path = str(payload.get("model_path") or "").strip()
+    if not re.fullmatch(r"\.\./hf_models/[A-Za-z0-9][A-Za-z0-9._-]{0,80}", model_path):
+        raise JobNotPublished(400, {"ok": False, "error": "模型目录必须是 ../hf_models/ 下的名称，未下发"})
+    dtype = str(payload.get("dtype") or "").strip()
+    if dtype not in ("float16", "bfloat16", "float32"):
+        raise JobNotPublished(400, {"ok": False, "error": "精度只能是 float16、bfloat16 或 float32，未下发"})
+    layer = _positive_int(payload.get("layer"), "层", 64)
+    rank = _positive_int(payload.get("rank"), "秩", 128)
+    num_prompts = _positive_int(payload.get("num_prompts"), "问题条数", 600)
+    max_new_tokens = _positive_int(payload.get("max_new_tokens"), "每条新 token 数", 128)
+    prompts_dir = str(payload.get("prompts_dir") or "").strip()
+    if prompts_dir != "data/SteerEval":
+        raise JobNotPublished(400, {"ok": False, "error": "训练问题目录只能是 data/SteerEval，未下发"})
+    quantiles = []
+    for piece in str(payload.get("quantiles") or "").split():
+        try:
+            number = float(piece)
+        except ValueError:
+            raise JobNotPublished(400, {"ok": False, "error": "分位数必须是 0 到 1 之间的小数，未下发"})
+        if not 0 < number <= 1:
+            raise JobNotPublished(400, {"ok": False, "error": "分位数必须是 0 到 1 之间的小数，未下发"})
+        quantiles.append("%.2f" % number)
+    if not quantiles:
+        raise JobNotPublished(400, {"ok": False, "error": "至少填写一个分位数，未下发"})
+    model_name = model_path.rsplit("/", 1)[-1]
+    out_path = str(payload.get("out_path") or "").strip()
+    expected_out = "vectors/%s/trust_region_layer_%s.pt" % (model_name, layer)
+    if out_path != expected_out:
+        raise JobNotPublished(400, {"ok": False, "error": "输出必须是 %s，未下发" % expected_out})
+    command = (
+        "cd examples && python precompute_trust_region.py"
+        " --model %s --dtype %s --layer %s --rank %s --quantiles %s"
+        " --prompts_dir %s --num_prompts %s --max_new_tokens %s --out_path %s"
+    ) % (model_path, dtype, layer, rank, " ".join(quantiles), prompts_dir, num_prompts, max_new_tokens, out_path)
+    return {
+        "command": command,
+        "model": model_name,
+        "layer": layer,
+        "dataset": "SteerEval",
+        "kind": "trust_region",
+        "stage": "stage0",
+        "task_key": "stage0__trust_region_2b",
+    }
 
 
 def publish_job(payload):
@@ -225,29 +285,39 @@ def publish_job(payload):
         if payload.get(key) not in (None, ""):
             job[key] = payload[key]
     method = method_from_command(job.get("command"))
+    if payload.get("kind") == "trust_region" or method == "precompute_tr":
+        method = "precompute_tr"
     if not method:
-        raise JobNotPublished(400, {"ok": False, "error": "命令只能是 prompt、caa 或 reps 的运行脚本，未下发"})
+        raise JobNotPublished(400, {"ok": False, "error": "命令只能是 prompt、caa、reps 或置信域拟合，未下发"})
     job["method"] = method
-    raw_multiplier = payload.get("multiplier")
-    if raw_multiplier in (None, ""):
-        job["multiplier"] = 0 if method == "prompt" else 1
+    if method == "precompute_tr":
+        fitted = trust_region_command(payload)
+        job.update(fitted)
+        job["multiplier"] = 0
+        job["generate_response"] = "true"
+        job["evaluate"] = "false"
+        hparam_texts = None
     else:
-        try:
-            if isinstance(raw_multiplier, bool) or (
-                isinstance(raw_multiplier, float) and not raw_multiplier.is_integer()
-            ):
-                raise ValueError("not an integer")
-            job["multiplier"] = int(raw_multiplier)
-        except (TypeError, ValueError):
-            raise JobNotPublished(400, {"ok": False, "error": "倍率必须是整数，未下发"})
-    job["generate_response"] = _bool_flag(payload.get("generate_response"), True)
-    job["evaluate"] = _bool_flag(payload.get("evaluate"), False)
-    hparam_texts = None
-    if job["generate_response"] == "true":
-        hparam_texts = (
-            clean_hparam_text(payload.get("hparams_generate"), method, "生成"),
-            clean_hparam_text(payload.get("hparams_apply"), method, "应用"),
-        )
+        raw_multiplier = payload.get("multiplier")
+        if raw_multiplier in (None, ""):
+            job["multiplier"] = 0 if method == "prompt" else 1
+        else:
+            try:
+                if isinstance(raw_multiplier, bool) or (
+                    isinstance(raw_multiplier, float) and not raw_multiplier.is_integer()
+                ):
+                    raise ValueError("not an integer")
+                job["multiplier"] = int(raw_multiplier)
+            except (TypeError, ValueError):
+                raise JobNotPublished(400, {"ok": False, "error": "倍率必须是整数，未下发"})
+        job["generate_response"] = _bool_flag(payload.get("generate_response"), True)
+        job["evaluate"] = _bool_flag(payload.get("evaluate"), False)
+        hparam_texts = None
+        if job["generate_response"] == "true":
+            hparam_texts = (
+                clean_hparam_text(payload.get("hparams_generate"), method, "生成"),
+                clean_hparam_text(payload.get("hparams_apply"), method, "应用"),
+            )
     target_job_id = str(payload.get("target_job_id") or "").strip()
     if target_job_id:
         if not JOB_ID_RE.match(target_job_id):
