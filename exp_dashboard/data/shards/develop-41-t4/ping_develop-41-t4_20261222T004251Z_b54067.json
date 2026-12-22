@@ -15,12 +15,12 @@
   "multiplier": 0,
   "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261222T004251Z_b54067/generate_vanilla.yaml",
   "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261222T004251Z_b54067/apply_vanilla.yaml",
-  "status": "running",
-  "exit_code": null,
+  "status": "failed",
+  "exit_code": 127,
   "started_at": "2026-12-22T00:43:15Z",
-  "updated_at": "2026-12-22T00:43:15Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-22T00:43:25Z",
+  "finished_at": "2026-12-22T00:43:25Z",
+  "duration_sec": 10,
   "command": "cd examples && ./run_steer_eval_vanilla.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261222T004251Z_b54067 kind=ping generate_response=true evaluate=false",
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "/bin/sh: ./run_steer_eval_vanilla.sh: No such file or directory"
 }
