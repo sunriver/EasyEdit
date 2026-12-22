@@ -15,12 +15,12 @@
   "multiplier": 1,
   "train_hparam": "",
   "apply_hparam": "",
-  "status": "running",
-  "exit_code": null,
+  "status": "failed",
+  "exit_code": 1,
   "started_at": "2026-12-22T06:16:35Z",
-  "updated_at": "2026-12-22T06:16:35Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-22T06:16:46Z",
+  "finished_at": "2026-12-22T06:16:46Z",
+  "duration_sec": 11,
   "command": "cd examples && ./run_steer_eval_gate_steer.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261222T061401Z_5c5974 kind=ping generate_response=false evaluate=true target_job_id=ping_develop-41-t4_20261222T060759Z_e7dd82 eval_model=deepseek-v4.1-flash eval_base_url=https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1",
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "单独评分没有当前任务的归档目录，未使用 main 上的公共生成目录"
 }
