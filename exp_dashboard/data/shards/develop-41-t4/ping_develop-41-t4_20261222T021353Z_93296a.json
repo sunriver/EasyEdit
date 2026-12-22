@@ -18,7 +18,7 @@
   "status": "completed",
   "exit_code": 0,
   "started_at": "2026-12-22T02:14:24Z",
-  "updated_at": "2026-12-22T07:57:09Z",
+  "updated_at": "2026-12-22T08:08:22Z",
   "finished_at": "2026-12-22T05:40:54Z",
   "duration_sec": 12390,
   "command": "cd examples && ./run_steer_eval_gate_steer.sh",
@@ -45,7 +45,7 @@
   "eval_status": "running",
   "eval_model": "deepseek-v4.1-flash-1214",
   "eval_base_url": "https://llm-7yk0qlnlwe1vyta2.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
-  "eval_request_id": "eval_develop-41-t4_20261222T075648Z_f5fa1f",
+  "eval_request_id": "eval_develop-41-t4_20261222T080802Z_9e20b0",
   "eval_error": "",
-  "eval_updated_at": "2026-12-22T07:57:09Z"
+  "eval_updated_at": "2026-12-22T08:08:22Z"
 }
