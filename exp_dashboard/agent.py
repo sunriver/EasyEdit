@@ -179,7 +179,7 @@ def command_env(job, base_env=None, archive_dirs=None):
         ("apply_hparam", "GATESTEER_APPLY_HPARAM"),
     ):
         value = str((job.get(field) if isinstance(job, dict) else "") or "").strip()
-        if re.fullmatch(r"exp_dashboard/data/jobs/configs/[A-Za-z0-9._-]+/(generate|apply)_(prompt|caa|reps)\.yaml", value):
+        if re.fullmatch(r"exp_dashboard/data/jobs/configs/[A-Za-z0-9._-]+/(generate|apply)_(vanilla|prompt|caa|reps)\.yaml", value):
             env[env_name] = value
     if archive_dirs:
         env["GATESTEER_EVAL_DIRS"] = ":".join(Path(path).resolve().as_posix() for path in archive_dirs)

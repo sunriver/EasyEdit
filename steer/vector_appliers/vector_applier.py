@@ -32,7 +32,7 @@ class BaseVectorApplier:
             if alg_name in METHODS_CLASS_DICT:
                 set_seed(hparams_dict[alg_name].seed)
                 # print(f"Applying {alg_name} vectors to model ...")
-                if alg_name == 'prompt':
+                if alg_name in ('prompt', 'vanilla'):
                     model = METHODS_CLASS_DICT[alg_name]['apply'](hparams_dict[alg_name] , model)
                 elif vectors is None or vectors.get(alg_name) is None:
                     assert hparams_dict[alg_name].steer_vector_load_dir is not None, f"Steer vector load path {hparams_dict[alg_name].steer_vector_load_dir} does not exist !"

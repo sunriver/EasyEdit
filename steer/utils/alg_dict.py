@@ -17,6 +17,7 @@ from ..vector_appliers.reps.apply_reps_hparam import ApplyRepsHyperParams
 from ..vector_appliers.vector_prompt.apply_vector_prompt_hparam import ApplyVectorPromptHyperParams
 from ..vector_appliers.lm_steer.apply_lm_steer_hparam import ApplyLmSteerHyperParams
 from ..vector_appliers.prompt.apply_prompt_hparam import ApplyPromptHyperParams
+from ..vector_appliers.vanilla.apply_vanilla_hparam import ApplyVanillaHyperParams
 from ..vector_appliers.merge.apply_merge_vector_hparam import ApplyMergeVectorHyperParams
 from ..vector_appliers.sft.apply_sft_hparam import ApplySFTHyperParams
 from ..vector_appliers.spilt.apply_spilt_hparam import ApplySpiltHyperParams
@@ -36,6 +37,7 @@ from ..vector_appliers.vector_prompt.apply_vector_prompt import apply_vector_pro
 from ..vector_appliers.sae_feature.apply_sae_feature import apply_sae_feature
 from ..vector_appliers.sta.apply_sta import apply_sta
 from ..vector_appliers.prompt.apply_prompt import apply_prompt
+from ..vector_appliers.vanilla.apply_vanilla import apply_vanilla
 from ..vector_appliers.merge.apply_merge_vector import apply_merge_vector
 from ..vector_appliers.sft.apply_sft import apply_sft
 from ..vector_appliers.spilt.apply_spilt import apply_spilt
@@ -77,6 +79,7 @@ HYPERPARAMS_CLASS_DICT = {
     'vector_prompt': {'train': VectorPromptHyperParams, 'apply': ApplyVectorPromptHyperParams},
     'caa': {'train': CAAHyperParams, 'apply': ApplyCAAHyperParams},
     'prompt': {'apply': ApplyPromptHyperParams},
+    'vanilla': {'apply': ApplyVanillaHyperParams},
     'merge_vector': {'train': MergeVectorHyperParams, 'apply': ApplyMergeVectorHyperParams},
     'reps':{'train': RePSHyperParams, 'apply': ApplyRepsHyperParams},
     'sft':{'train': SFTHyperParams, 'apply': ApplySFTHyperParams},
@@ -90,6 +93,7 @@ METHODS_CLASS_DICT = {
     'sae_feature': {'train': generate_sae_feature_vectors, 'apply': apply_sae_feature},
     'sta': {'train': generate_sta_vectors, 'apply': apply_sta},
     'prompt': {'apply': apply_prompt},
+    'vanilla': {'apply': apply_vanilla},
     'merge_vector': {'train': generate_merge_vector, 'apply': apply_merge_vector},
     'reps': {'train': generate_reps, 'apply': apply_reps},
     'sft': {'train': generate_sft, 'apply': apply_sft},

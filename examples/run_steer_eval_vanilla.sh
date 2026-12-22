@@ -1,0 +1,158 @@
+#!/bin/bash
+# SteerEval Vanilla 运行脚本
+# 说明：
+#   - 方法固定为 vanilla。模型、层、数据集由网页下发；未设置时使用下面的默认值。
+#       GATESTEER_MODEL / GATESTEER_LAYER / GATESTEER_DATASET
+#   - Vanilla 不加方向、不加提示，倍率固定为 0，不提向量，不跑验证集。
+#   - 以下环境变量控制生成与评分开关：
+#       GATESTEER_GENERATE_RESPONSE: true（默认，新任务跑测试集文本生成）/ false（已完成任务跳过生成）
+#       GATESTEER_EVALUATE:          false（默认，不评分）/ true（只对测试集文本启用 LLM 裁判评分，不评验证集；需已配置 API_KEY 与 BASE_URL）
+#       GATESTEER_EVAL_DIRS:         可选，已完成任务单独评分时传入的实际目录列表（以 : 分隔，相对仓库根目录），
+#                                    传入后直接对这些真实目录评分，不再按本脚本固定路径拼接。
+#   - 单独评分只读测试集目录，不使用方法、层、数据集、倍率或 yaml。
+cd "$(dirname "$0")"
+repo_root="$(cd .. && pwd)"
+export PYTHONPATH="${repo_root}:${PYTHONPATH}"
+
+# =========================
+# 1. 生成配置：网页通过环境变量下发，未设置时使用 vanilla 默认值
+# =========================
+gpu=0
+model="${GATESTEER_MODEL:-gemma-2-2b-it}"
+layers="${GATESTEER_LAYER:-20}"
+method=vanilla
+gen_out_path=f_steer_eval
+dataset_name="${GATESTEER_DATASET:-language_features}"
+dataset_name="${dataset_name#SteerEval/}"
+datasets_list=("${dataset_name}")
+multipliers_list=(0)
+
+# =========================
+# 2. 外部开关解析
+# =========================
+normalize_bool() {
+    case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+        1|true|yes|on) printf 'true' ;;
+        0|false|no|off) printf 'false' ;;
+        *) printf '%s' "$2" ;;
+    esac
+}
+
+generate_response="$(normalize_bool "${GATESTEER_GENERATE_RESPONSE:-}" "true")"
+evaluate="$(normalize_bool "${GATESTEER_EVALUATE:-}" "false")"
+eval_model="${EVAL_MODEL:-deepseek-flash}"
+python_bin="${PYTHON_BIN:-python3}"
+steer_eval_bin="${STEER_EVAL_BIN:-./steer_eval.sh}"
+
+# =========================
+# 3. 阶段函数
+# =========================
+
+# 统一封装 steer_eval.sh 公共参数，仅传入各阶段变化项
+run_steer() {
+    local dataset="$1"
+    local gen_vec="$2"
+    local gen_resp="$3"
+    local do_eval="$4"
+    local multip="$5"
+    local exp="$6"
+
+    "${steer_eval_bin}" \
+        --gpu="${gpu}" \
+        --model="${model}" \
+        --method="${method}" \
+        --dataset="SteerEval/${dataset}" \
+        --generate_vector="${gen_vec}" \
+        --generate_response="${gen_resp}" \
+        --generate_orig_output=false \
+        --evaluate="${do_eval}" \
+        --layers="${layers}" \
+        --multipliers="${multip}" \
+        --exp="${exp}" \
+        --gen_out_path="${gen_out_path}"
+}
+
+# 新任务只生成测试集；评分开关只作用在测试集
+generate_and_maybe_eval() {
+    local dataset="$1"
+    local multip="$2"
+    run_steer "${dataset}" false true "${evaluate}" "${multip}" test
+}
+
+# 解析传入的待评分目录（支持绝对路径、相对仓库根目录路径、相对 examples/ 路径）
+resolve_eval_dir() {
+    local raw_dir="$1"
+    case "${raw_dir}" in
+        /*) printf '%s' "${raw_dir}" ;;
+        *)
+            if [ -d "${repo_root}/${raw_dir}" ]; then
+                printf '%s' "${repo_root}/${raw_dir}"
+            elif [ -d "${raw_dir}" ]; then
+                printf '%s' "${raw_dir}"
+            else
+                printf '%s' "${repo_root}/${raw_dir}"
+            fi
+            ;;
+    esac
+}
+
+# 直接按给定真实目录调用已有 evaluate_steer_eval，只评测试集，不评验证集
+eval_dir_outputs() {
+    local out_dir="$1"
+
+    if [ -f "${out_dir}/all_generation_results.json" ] \
+        || [ -f "${out_dir}/all_generation_results_generation.json" ] \
+        || [ -f "${out_dir}/all_generation_results_test.json" ]; then
+        echo "[run_steer_eval_vanilla] eval test: ${out_dir} (model=${eval_model})"
+        "${python_bin}" -c \
+            'import sys; from steer.utils.steer_eval_utils import evaluate_steer_eval, evaluate_steer_eval_parallel, eval_parallel_enabled; fn = evaluate_steer_eval_parallel if eval_parallel_enabled() else evaluate_steer_eval; fn(sys.argv[1], sys.argv[2], suffix=sys.argv[3])' \
+            "${eval_model}" "${out_dir}" "" || return $?
+        return 0
+    fi
+
+    echo "[run_steer_eval_vanilla] skip eval: no test generation JSON under ${out_dir}"
+}
+
+# 新任务生成后的默认目录检查。单独评分不再调用这里，避免读到 main 上的公共生成目录。
+eval_existing_outputs() {
+    local dataset="$1"
+    local multip="$2"
+    local out_dir="generation/${model}/SteerEval/${dataset}/${gen_out_path}/${method}/layer_${layers}_multip_${multip}"
+
+    if [ -f "${out_dir}/all_generation_results.json" ] \
+        || [ -f "${out_dir}/all_generation_results_generation.json" ] \
+        || [ -f "${out_dir}/all_generation_results_test.json" ]; then
+        run_steer "${dataset}" false false true "${multip}" test || return $?
+        return 0
+    fi
+
+    echo "[run_steer_eval_vanilla] skip eval: no test generation JSON under ${out_dir}"
+}
+
+# =========================
+# 4. 主流程
+# =========================
+echo "[run_steer_eval_vanilla] method=${method} model=${model} layer=${layers} dataset=${dataset_name} multiplier=${multipliers_list[0]} generate_response=${generate_response} evaluate=${evaluate}"
+
+if [ "${generate_response}" = "false" ] && [ "${evaluate}" = "true" ] && [ -n "${GATESTEER_EVAL_DIRS:-}" ]; then
+    # 情况 2A：已完成任务单独评分且传入了实际目录列表，直接逐目录评分，不依赖脚本固定路径
+    IFS=':' read -r -a eval_dirs_list <<< "${GATESTEER_EVAL_DIRS}"
+    for raw_dir in "${eval_dirs_list[@]}"; do
+        [ -z "${raw_dir}" ] && continue
+        resolved_dir="$(resolve_eval_dir "${raw_dir}")"
+        eval_dir_outputs "${resolved_dir}" || exit $?
+    done
+    exit 0
+fi
+
+for dataset in "${datasets_list[@]}"; do
+    if [ "${generate_response}" = "true" ]; then
+        # 情况 1：新任务（无引导生成测试集文本，按需立即评分）
+        for multip in "${multipliers_list[@]}"; do
+            generate_and_maybe_eval "${dataset}" "${multip}" || exit $?
+        done
+    elif [ "${evaluate}" = "true" ]; then
+        echo "[run_steer_eval_vanilla] 单独评分没有当前任务的归档目录，未开始评分"
+        exit 1
+    fi
+done

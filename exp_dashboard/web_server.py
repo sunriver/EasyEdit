@@ -40,7 +40,7 @@ import local_cursor_eval
 JOBS_DIR = SCRIPT_DIR / "data" / "jobs" / "pending"
 JOB_CONFIG_ROOT = SCRIPT_DIR / "data" / "jobs" / "configs"
 HPARAM_ROOT = REPO_ROOT / "hparams" / "Steer" / "experiment_hparams" / "steer_eval"
-HPARAM_METHODS = ("prompt", "caa", "reps")
+HPARAM_METHODS = ("vanilla", "prompt", "caa", "reps")
 MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 BACKUP_ROOT = SCRIPT_DIR / "result_backups"
 SHARD_PREFIX = "exp_dashboard/data/shards/"
@@ -197,6 +197,7 @@ def method_from_command(command):
     if "precompute_trust_region.py" in text:
         return "precompute_tr"
     for name, method in (
+        ("run_steer_eval_vanilla.sh", "vanilla"),
         ("run_steer_eval_prompt.sh", "prompt"),
         ("run_steer_eval_reps.sh", "reps"),
         ("run_steer_eval_caa.sh", "caa"),
@@ -288,7 +289,7 @@ def publish_job(payload):
     if payload.get("kind") == "trust_region" or method == "precompute_tr":
         method = "precompute_tr"
     if not method:
-        raise JobNotPublished(400, {"ok": False, "error": "命令只能是 prompt、caa、reps 或置信域拟合，未下发"})
+        raise JobNotPublished(400, {"ok": False, "error": "命令只能是 vanilla、prompt、caa、reps 或置信域拟合，未下发"})
     job["method"] = method
     if method == "precompute_tr":
         fitted = trust_region_command(payload)
@@ -300,7 +301,7 @@ def publish_job(payload):
     else:
         raw_multiplier = payload.get("multiplier")
         if raw_multiplier in (None, ""):
-            job["multiplier"] = 0 if method == "prompt" else 1
+            job["multiplier"] = 0 if method in ("prompt", "vanilla") else 1
         else:
             try:
                 if isinstance(raw_multiplier, bool) or (
@@ -449,8 +450,15 @@ def write_backup_state(path, state):
     temporary.replace(path)
 
 
+def is_trust_region_blob(git_path):
+    name = Path(git_path).name
+    return name.startswith("trust_region_layer_") and name.endswith(".pt")
+
+
 def local_blob_path(git_path):
-    if git_path.startswith(TASK_OUTPUT_PREFIX) and git_path.endswith(".json"):
+    task_json = git_path.startswith(TASK_OUTPUT_PREFIX) and git_path.endswith(".json")
+    task_trust = git_path.startswith(TASK_OUTPUT_PREFIX) and is_trust_region_blob(git_path)
+    if task_json or task_trust:
         relative = "task_outputs/" + git_path[len(TASK_OUTPUT_PREFIX):]
     elif git_path.startswith(SHARD_PREFIX) and git_path.endswith(".json"):
         relative = git_path[len(SHARD_PREFIX):]
@@ -700,6 +708,72 @@ def concept_ids(path, exp):
     return concepts, ""
 
 
+def _plain_number(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    else:
+        try:
+            import torch
+            if isinstance(value, torch.Tensor):
+                if value.numel() != 1:
+                    return None
+                number = float(value.detach().cpu().item())
+            else:
+                number = float(value)
+        except (TypeError, ValueError):
+            return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    if number == int(number) and abs(number) < 1e15:
+        return int(number)
+    return number
+
+
+def _quantile_map(value):
+    if not isinstance(value, dict):
+        return {}
+    mapped = {}
+    for key, item in value.items():
+        number = _plain_number(item)
+        if number is None:
+            continue
+        mapped[str(key)] = number
+    return mapped
+
+
+def trust_region_summary(path):
+    try:
+        import torch
+        payload = torch.load(str(path), map_location="cpu", weights_only=True)
+    except Exception as exc:
+        return None, str(exc)
+    if not isinstance(payload, dict):
+        return None, "trust region file is not a mapping"
+    by_rank = {}
+    raw_ranks = payload.get("quantiles_by_rank")
+    if isinstance(raw_ranks, dict):
+        for rank, quantiles in raw_ranks.items():
+            mapped = _quantile_map(quantiles)
+            if mapped:
+                by_rank[str(rank)] = mapped
+    return {
+        "model": str(payload.get("model") or ""),
+        "layer": _plain_number(payload.get("layer")),
+        "rank": _plain_number(payload.get("rank")),
+        "default_rank": _plain_number(payload.get("default_rank")),
+        "R": _plain_number(payload.get("R")),
+        "lambda": _plain_number(payload.get("lambda")),
+        "num_tokens": _plain_number(payload.get("num_tokens")),
+        "num_prompts": _plain_number(payload.get("num_prompts")),
+        "max_new_tokens": _plain_number(payload.get("max_new_tokens")),
+        "hidden": _plain_number(payload.get("hidden")),
+        "quantiles": _quantile_map(payload.get("quantiles")),
+        "quantiles_by_rank": by_rank,
+    }, ""
+
+
 def saved_generation_files():
     grouped = {}
     if not BACKUP_ROOT.is_dir():
@@ -709,16 +783,26 @@ def saved_generation_files():
         if not branch_dir.is_dir() or not outputs.is_dir():
             continue
         files = []
-        for path in sorted(outputs.rglob("*.json")):
+        found = []
+        for pattern in ("*.json", "trust_region_layer_*.pt"):
+            found.extend(outputs.rglob(pattern))
+        for path in sorted(set(found)):
             if path.name == "_state.json" or ".ipynb_checkpoints" in path.parts:
+                continue
+            if path.suffix == ".pt" and not is_trust_region_blob(path.name):
                 continue
             relative = path.relative_to(outputs).as_posix()
             job_id, _sep, repo_path = relative.partition("/")
             if not repo_path:
                 continue
-            exp = saved_exp(path.name)
-            model, method, layer, multiplier = saved_location(repo_path)
-            concepts, error = concept_ids(path, exp)
+            if path.suffix == ".pt":
+                exp = "trust_region"
+                model, method, layer, multiplier = "", "precompute_tr", "", ""
+                concepts, error = [], ""
+            else:
+                exp = saved_exp(path.name)
+                model, method, layer, multiplier = saved_location(repo_path)
+                concepts, error = concept_ids(path, exp)
             files.append({
                 "path": repo_path,
                 "job_id": job_id,
@@ -760,6 +844,17 @@ def task_output_report():
                 ],
             }
             name = Path(item["path"]).name
+            if is_trust_region_blob(name):
+                local = BACKUP_ROOT / machine_id / "task_outputs" / item["job_id"] / item["path"]
+                summary, error = trust_region_summary(local)
+                if summary:
+                    row["trust_region"] = summary
+                    if summary.get("model"):
+                        row["model"] = summary["model"]
+                    if summary.get("layer") is not None:
+                        row["layer"] = summary["layer"]
+                if error:
+                    row["error"] = error
             if name.startswith("all_evaluation_results_") and "detial" not in name and "detail" not in name:
                 local = BACKUP_ROOT / machine_id / "task_outputs" / item["job_id"] / item["path"]
                 scores, error, judge_model, judge_base_url = evaluation_scores(local)

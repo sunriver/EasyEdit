@@ -49,6 +49,7 @@
   .file-wrap { overflow-x: auto; margin-top: 22px; }
   .file-wrap h3 { margin-bottom: 8px; }
   .file-wrap table { min-width: 760px; }
+  #taskFiles table.trust-summary { min-width: 0; max-width: 420px; margin-bottom: 12px; }
   .file-wrap td:nth-child(2) { word-break: break-all; }
   h3 { margin: 0 0 8px; font-size: 15px; }
   .paper-note { margin: 0 0 8px; color: #5a677d; font-size: 12px; }
@@ -119,7 +120,7 @@
         <div class="grid">
           <div><label>任务编号</label><div class="job-id" id="jobId">下发后生成</div></div>
           <div><label>kind</label><input name="kind" /></div>
-          <div><label>command</label><select name="command"><option value="cd examples &amp;&amp; ./run_steer_eval_prompt.sh">cd examples &amp;&amp; ./run_steer_eval_prompt.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_caa.sh">cd examples &amp;&amp; ./run_steer_eval_caa.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_reps.sh">cd examples &amp;&amp; ./run_steer_eval_reps.sh</option></select></div>
+          <div><label>command</label><select name="command"><option value="cd examples &amp;&amp; ./run_steer_eval_vanilla.sh">cd examples &amp;&amp; ./run_steer_eval_vanilla.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_prompt.sh">cd examples &amp;&amp; ./run_steer_eval_prompt.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_caa.sh">cd examples &amp;&amp; ./run_steer_eval_caa.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_reps.sh">cd examples &amp;&amp; ./run_steer_eval_reps.sh</option></select></div>
           <div><label>model</label><input name="model" /></div>
           <div><label>layer</label><input name="layer" type="number" /></div>
           <div><label>dataset</label><input name="dataset" /></div>
@@ -237,6 +238,7 @@ function updateEvalEnvUI() {
 
 function methodFromCommand(command) {
   const text = String(command || "");
+  if (text.indexOf("run_steer_eval_vanilla.sh") >= 0) return "vanilla";
   if (text.indexOf("run_steer_eval_prompt.sh") >= 0) return "prompt";
   if (text.indexOf("run_steer_eval_reps.sh") >= 0) return "reps";
   if (text.indexOf("run_steer_eval_caa.sh") >= 0) return "caa";
@@ -245,12 +247,13 @@ function methodFromCommand(command) {
 
 function steerCommand(command, method) {
   const fromCommand = methodFromCommand(command);
-  const name = fromCommand || (method === "prompt" || method === "reps" ? method : "caa");
+  const name = fromCommand || (method === "vanilla" || method === "prompt" || method === "reps" ? method : "caa");
   return "cd examples && ./run_steer_eval_" + name + ".sh";
 }
 
 function defaultMultiplier(command) {
-  return methodFromCommand(command) === "prompt" ? "0" : "1";
+  const method = methodFromCommand(command);
+  return method === "prompt" || method === "vanilla" ? "0" : "1";
 }
 
 let hparamReady = false;
@@ -301,7 +304,7 @@ function applyDefaultsToForm() {
     form.elements.command.value = steerCommand(defaultConfig.command, defaultConfig.method);
   }
   if (form.elements.multiplier) {
-    form.elements.multiplier.value = defaultConfig.multiplier != null && methodFromCommand(form.elements.command.value) !== "prompt"
+    form.elements.multiplier.value = defaultConfig.multiplier != null && methodFromCommand(form.elements.command.value) !== "prompt" && methodFromCommand(form.elements.command.value) !== "vanilla"
       ? String(defaultConfig.multiplier)
       : defaultMultiplier(form.elements.command.value);
   }
@@ -598,7 +601,8 @@ function fillTask(shard) {
     box.appendChild(value);
     root.appendChild(box);
   });
-  const showActions = displayStatus(shard) === "completed" && hasArchivedGeneration(shard);
+  const trust = isTrustTask(shard);
+  const showActions = !trust && displayStatus(shard) === "completed" && hasArchivedGeneration(shard);
   document.getElementById("taskActions").classList.toggle("hidden", !showActions);
   document.getElementById("evalOnlyBtn").classList.remove("hidden");
   if (!showActions) document.getElementById("localCursorBox").classList.add("hidden");
@@ -606,9 +610,135 @@ function fillTask(shard) {
   hint.textContent = cursorApiKeySet
     ? "已保存可选的 CURSOR_API_KEY。留空则用本机已登录的 cursor-agent。"
     : "默认用本机已登录的 cursor-agent，不必填 Key。只有要换成别的账号时才填写。";
-  renderTaskFiles(shard);
-  renderTaskPaper(shard);
+  if (trust) {
+    renderTrustRegion(shard);
+    document.getElementById("taskPaper").innerHTML = "";
+  } else {
+    renderTaskFiles(shard);
+    renderTaskPaper(shard);
+  }
   attachOpenTaskEval();
+}
+
+function isTrustTask(shard) {
+  const method = String((shard && shard.method) || "").toLowerCase();
+  return method === "precompute_tr" || kindOf(shard).toLowerCase() === "trust_region";
+}
+
+function trustFilesFor(shard) {
+  return taskFilesFor(shard).filter((file) => {
+    if (file && file.trust_region) return true;
+    const name = String((file && file.path) || "").split("/").pop();
+    return name.indexOf("trust_region_layer_") === 0 && name.slice(-3) === ".pt";
+  });
+}
+
+function formatFit(value) {
+  const number = Number(value);
+  if (!isFinite(number)) return "";
+  return (Math.round(number * 10000) / 10000).toFixed(4);
+}
+
+function formatLambda(value) {
+  const number = Number(value);
+  if (!isFinite(number)) return "";
+  return number.toExponential(4);
+}
+
+function formatCount(value) {
+  const number = Number(value);
+  if (!isFinite(number)) return "";
+  return String(Math.round(number));
+}
+
+function sortedNumericKeys(map) {
+  return Object.keys(map || {}).sort((a, b) => Number(a) - Number(b));
+}
+
+function renderTrustRegion(shard) {
+  const root = document.getElementById("taskFiles");
+  root.innerHTML = "";
+  const heading = document.createElement("h3");
+  heading.textContent = "置信域结果";
+  root.appendChild(heading);
+  const files = trustFilesFor(shard);
+  if (!files.length) {
+    const note = document.createElement("p");
+    note.className = "paper-note";
+    note.textContent = "拟合尚未完成。";
+    root.appendChild(note);
+    return;
+  }
+  files.forEach((file) => {
+    const path = document.createElement("p");
+    path.className = "paper-note";
+    path.innerHTML = "<code>" + escapeText(file.path || "") + "</code>";
+    root.appendChild(path);
+    if (file.error) {
+      const err = document.createElement("p");
+      err.className = "paper-note";
+      err.textContent = file.error;
+      root.appendChild(err);
+    }
+    const summary = file.trust_region;
+    if (!summary) return;
+    const fields = [
+      ["半径 R", formatFit(summary.R)],
+      ["λ", formatLambda(summary.lambda)],
+      ["秩", formatCount(summary.rank)],
+      ["默认秩", formatCount(summary.default_rank)],
+      ["解码 token 数", formatCount(summary.num_tokens)],
+      ["问题条数", formatCount(summary.num_prompts)],
+      ["隐藏维", formatCount(summary.hidden)]
+    ];
+    const table = document.createElement("table");
+    table.className = "trust-summary";
+    const body = document.createElement("tbody");
+    fields.forEach((field) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<th>" + escapeText(field[0]) + "</th><td>" + escapeText(field[1]) + "</td>";
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    root.appendChild(table);
+    const byRank = summary.quantiles_by_rank || {};
+    const ranks = sortedNumericKeys(byRank);
+    const quantileKeys = [];
+    const seen = {};
+    ranks.forEach((rank) => {
+      sortedNumericKeys(byRank[rank]).forEach((key) => {
+        if (seen[key]) return;
+        seen[key] = true;
+        quantileKeys.push(key);
+      });
+    });
+    if (!ranks.length || !quantileKeys.length) return;
+    const matrix = document.createElement("table");
+    matrix.className = "paper-table";
+    let head = "<thead><tr><th>秩</th>";
+    quantileKeys.forEach((key) => { head += "<th>" + escapeText(key) + "</th>"; });
+    head += "</tr></thead>";
+    matrix.innerHTML = head;
+    const matrixBody = document.createElement("tbody");
+    const defaultRank = formatCount(summary.default_rank);
+    ranks.forEach((rank) => {
+      const tr = document.createElement("tr");
+      let cells = "<td>" + escapeText(rank) + "</td>";
+      quantileKeys.forEach((key) => {
+        const value = byRank[rank] ? byRank[rank][key] : null;
+        const marked = rank === defaultRank && Number(key) === 0.95;
+        cells += "<td" + (marked ? " class=\"ready\"" : "") + ">" + escapeText(formatFit(value)) + "</td>";
+      });
+      tr.innerHTML = cells;
+      matrixBody.appendChild(tr);
+    });
+    matrix.appendChild(matrixBody);
+    root.appendChild(matrix);
+    const note = document.createElement("p");
+    note.className = "paper-note";
+    note.textContent = "默认秩 " + (defaultRank || "64") + " 的 0.95 分位数就是上面的半径 R。";
+    root.appendChild(note);
+  });
 }
 
 function taskFilesFor(shard) {
@@ -1053,9 +1183,11 @@ document.getElementById("trustRegionForm").addEventListener("submit", async (eve
           generate_response: "true",
           evaluate: "false"
         };
-        renderMachineList();
+        show("已推送到 main：" + data.job.job_id + "。" + wakeText);
+        openTask(payload.machine_id, data.job.job_id);
+        return;
       }
-      show(response.ok ? ("已推送到 main：" + data.job.job_id + "。" + wakeText) : ("下发失败：" + (data.error || response.status)));
+      show(response.ok ? ("已推送到 main。" + wakeText) : ("下发失败：" + (data.error || response.status)));
       refreshRemoteStatus();
       return;
     }
@@ -1179,7 +1311,10 @@ function fileDomain(file) {
 }
 
 function fileMethodKey(file) {
-  return String(file.method || "").toLowerCase() === "caa" ? "caa" : "";
+  const value = String(file.method || "").toLowerCase();
+  if (value === "caa") return "caa";
+  if (value === "vanilla") return "vanilla";
+  return "";
 }
 
 function fileSplit(file) {

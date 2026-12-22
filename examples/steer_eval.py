@@ -49,7 +49,7 @@ def main(top_cfg: DictConfig):
                     eval_datasets.pop(result["concept_id"])
             print(f"{color.RED}Continuing generation for remaining {len(train_datasets)} concepts...{color.END}")
 
-        if generate_vector and method != "prompt": 
+        if generate_vector and method not in ("prompt", "vanilla"): 
             vector_generator = BaseVectorGenerator(top_cfg)
             print(f"{color.GREEN}Vector Generator Hparams:{color.END}\n", vector_generator.hparams_dict)
         if generate_response :
@@ -65,7 +65,9 @@ def main(top_cfg: DictConfig):
         loaded_model = None
         for i, concept_train_data in train_datasets.items():
             if generate_vector:
-                if method == "prompt":
+                if method == "vanilla":
+                    print(f"{color.BLUE}Skipping vector generation for vanilla concept {i}{color.END}")
+                elif method == "prompt":
                     print(f"{color.BLUE}Processing concept {i} with {len(concept_train_data)} items{color.END}")
                     vector_path = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/{method}/layer_{top_cfg.layers[0]}.json"
                     if os.path.exists(vector_path) :
@@ -108,6 +110,8 @@ def main(top_cfg: DictConfig):
                                                                               orig_prompt = prompt_data['prompt'])
                     print(f"{color.YELLOW}{vector_applier.hparams_dict['prompt'].prompt}{color.END}")
                     vector_applier.apply_vectors()  
+                elif method == "vanilla":
+                    vector_applier.apply_vectors()
                 elif generate_vector and vectors is not None:
                     vector_applier.apply_vectors(vectors)  
                 else:
