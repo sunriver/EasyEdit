@@ -21,6 +21,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 JOBS_DIR = SCRIPT_DIR / "data" / "jobs" / "pending"
+EVAL_PENDING_DIR = SCRIPT_DIR / "data" / "jobs" / "eval_pending"
 COLLECTOR = SCRIPT_DIR / "collector.py"
 POLL_SECONDS = 30
 
@@ -84,7 +85,59 @@ def shard_relative(machine_id, job_id):
     )
 
 
+def is_eval_inplace(job):
+    return str((job or {}).get("kind") or "").strip() == "eval_inplace"
+
+
+def original_shard(worktree, machine_id, job_id):
+    path = worktree / shard_relative(machine_id, job_id)
+    if not path.is_file():
+        return None
+    try:
+        return read_json(path)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def eval_request_done(worktree, machine_id, job):
+    job_id = str((job or {}).get("job_id") or "").strip()
+    request_id = str((job or {}).get("request_id") or "").strip()
+    shard = original_shard(worktree, machine_id, job_id)
+    if not shard or not request_id:
+        return False
+    if str(shard.get("eval_request_id") or "") != request_id:
+        return False
+    return str(shard.get("eval_status") or "") in ("running", "completed", "failed")
+
+
+def resolve_eval_request(machine_id, worktree, request_id):
+    token = safe_token(request_id, 96)
+    path = EVAL_PENDING_DIR / ("%s.json" % token)
+    if not path.is_file():
+        return None
+    try:
+        job = read_json(path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print("[agent] skip unreadable eval request %s: %s" % (path.name, exc), flush=True)
+        return None
+    if not is_eval_inplace(job) or job.get("machine_id") != machine_id or job.get("status") != "pending":
+        print("[agent] skip %s; eval request machine or status does not match" % token, flush=True)
+        return None
+    job["request_id"] = job.get("request_id") or path.stem
+    job["job_id"] = str(job.get("job_id") or "").strip()
+    if not job["job_id"]:
+        print("[agent] skip %s; eval request missing original job_id" % token, flush=True)
+        return None
+    if eval_request_done(worktree, machine_id, job):
+        print("[agent] skip %s; eval request already handled" % token, flush=True)
+        return None
+    return path, job
+
+
 def resolve_job(machine_id, worktree, job_id):
+    found = resolve_eval_request(machine_id, worktree, job_id)
+    if found is not None:
+        return found
     token = safe_token(job_id, 96)
     path = JOBS_DIR / ("%s.json" % token)
     if not path.is_file():
@@ -106,7 +159,29 @@ def resolve_job(machine_id, worktree, job_id):
     return path, job
 
 
+def find_eval_request(machine_id, worktree):
+    if not EVAL_PENDING_DIR.is_dir():
+        return None
+    for path in sorted(EVAL_PENDING_DIR.glob("*.json")):
+        try:
+            job = read_json(path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print("[agent] skip unreadable eval request %s: %s" % (path.name, exc), flush=True)
+            continue
+        if not is_eval_inplace(job) or job.get("machine_id") != machine_id or job.get("status") != "pending":
+            continue
+        job["request_id"] = job.get("request_id") or path.stem
+        job["job_id"] = str(job.get("job_id") or "").strip()
+        if not job["job_id"] or eval_request_done(worktree, machine_id, job):
+            continue
+        return path
+    return None
+
+
 def find_job(machine_id, worktree):
+    eval_path = find_eval_request(machine_id, worktree)
+    if eval_path is not None:
+        return eval_path
     if not JOBS_DIR.is_dir():
         return None
     for path in sorted(JOBS_DIR.glob("*.json")):
@@ -187,6 +262,9 @@ def command_env(job, base_env=None, archive_dirs=None):
         eval_dirs = normalize_eval_dirs(job.get("eval_dirs") if isinstance(job, dict) else None)
         if eval_dirs:
             env["GATESTEER_EVAL_DIRS"] = ":".join(eval_dirs)
+    eval_model = str((job.get("eval_model") if isinstance(job, dict) else "") or "").strip()
+    if eval_model:
+        env["EVAL_MODEL"] = eval_model
     return env
 
 
@@ -246,9 +324,11 @@ def has_test_generation(directory):
 
 def archived_eval_dirs(worktree, job):
     """Absolute archive directories for an eval-only job. None when the job still generates text."""
-    if not is_eval_only(job):
+    if not is_eval_only(job) and not is_eval_inplace(job):
         return None
     target = str((job.get("target_job_id") if isinstance(job, dict) else "") or "").strip()
+    if is_eval_inplace(job) and not target:
+        target = str((job.get("job_id") if isinstance(job, dict) else "") or "").strip()
     rel_dirs = normalize_eval_dirs(job.get("eval_dirs") if isinstance(job, dict) else None)
     if not target or not rel_dirs:
         raise ValueError("单独评分没有当前任务的归档目录，未使用 main 上的公共生成目录")
@@ -626,6 +706,190 @@ def publish_shard(shard_path, machine_id, message):
     print("[agent] published %s on %s" % (rel, branch), flush=True)
 
 
+def utc_now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def log_tail_text(log_path, limit=40):
+    if log_path is None or not Path(log_path).is_file():
+        return ""
+    lines = Path(log_path).read_text(encoding="utf-8", errors="replace").splitlines()
+    return "\n".join(lines[-limit:])
+
+
+def patch_eval_shard(worktree, machine_id, job, eval_status, log_path=None, eval_error="", eval_dir=""):
+    job_id = str(job.get("job_id") or "").strip()
+    shard_path = worktree / shard_relative(machine_id, job_id)
+    if not shard_path.is_file():
+        raise RuntimeError("original shard missing for %s" % job_id)
+    data = read_json(shard_path)
+    data["status"] = data.get("status") or "completed"
+    if data.get("status") == "running":
+        data["status"] = "completed"
+    data["eval_status"] = eval_status
+    data["eval_model"] = str(job.get("eval_model") or data.get("eval_model") or "").strip()
+    data["eval_base_url"] = str(job.get("eval_base_url") or data.get("eval_base_url") or "").strip()
+    data["eval_request_id"] = str(job.get("request_id") or data.get("eval_request_id") or "").strip()
+    data["eval_error"] = str(eval_error or "")
+    data["eval_updated_at"] = utc_now()
+    data["updated_at"] = data["eval_updated_at"]
+    if log_path is not None:
+        tail = log_tail_text(log_path)
+        if tail:
+            data["eval_log_tail"] = tail
+    if eval_dir:
+        local_shard = REPO_ROOT / shard_relative(machine_id, job_id)
+        local_shard.parent.mkdir(parents=True, exist_ok=True)
+        local_shard.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        collector_args = [
+            sys.executable,
+            str(COLLECTOR),
+            "--mode",
+            "shard",
+            "--machine-id",
+            machine_id,
+            "--instance-id",
+            job_id,
+            "--stage",
+            str(data.get("stage") or job.get("stage") or "ping"),
+            "--task-key",
+            str(data.get("task_key") or job.get("task_key") or job_id),
+            "--status",
+            "completed",
+            "--command",
+            str(data.get("command") or job.get("command") or ""),
+            "--notes",
+            str(data.get("notes") or ""),
+            "--eval-dir",
+            eval_dir,
+            "--judge-model",
+            str(job.get("eval_model") or ""),
+            "--model",
+            str(data.get("model") or job.get("model") or ""),
+            "--domain",
+            str(data.get("domain") or job.get("dataset") or ""),
+            "--method",
+            str(data.get("method") or job.get("method") or ""),
+        ]
+        if data.get("layer") not in (None, ""):
+            collector_args.extend(["--layer", str(int(data.get("layer")))])
+        if data.get("multiplier") not in (None, ""):
+            collector_args.extend(["--multiplier", str(int(data.get("multiplier")))])
+        if data.get("train_hparam"):
+            collector_args.extend(["--train-hparam", str(data.get("train_hparam"))])
+        if data.get("apply_hparam"):
+            collector_args.extend(["--apply-hparam", str(data.get("apply_hparam"))])
+        if log_path is not None:
+            collector_args.extend(["--log-file", str(log_path)])
+        try:
+            run(collector_args)
+            refreshed = read_json(local_shard)
+            for key in (
+                "eval_status",
+                "eval_model",
+                "eval_base_url",
+                "eval_request_id",
+                "eval_error",
+                "eval_updated_at",
+                "eval_log_tail",
+            ):
+                if key in data:
+                    refreshed[key] = data[key]
+            refreshed["status"] = "completed"
+            data = refreshed
+        except Exception as exc:
+            print("[agent] collector metrics skipped: %s" % exc, flush=True)
+    shard_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    local_shard = REPO_ROOT / shard_relative(machine_id, job_id)
+    local_shard.parent.mkdir(parents=True, exist_ok=True)
+    local_shard.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    publish_shard(local_shard, machine_id, "eval(%s): %s %s" % (machine_id, job_id, eval_status))
+    return data
+
+
+def archive_inplace_scores(worktree, machine_id, job_id, archive_dirs, before):
+    changed = changed_archive_files(archive_dirs, before)
+    extras = []
+    for directory in archive_dirs or []:
+        if not Path(directory).is_dir():
+            continue
+        for path in sorted(Path(directory).iterdir()):
+            if path.is_file() and is_evaluation_summary(path.name):
+                extras.append(path)
+    files = []
+    seen = set()
+    for path in list(changed) + extras:
+        resolved = Path(path).resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        files.append(resolved)
+    if not stage_inplace_scores(worktree, job_id, job_id, files):
+        print("[agent] no evaluation files to archive for", job_id, flush=True)
+        return
+    diff = run(
+        ["git", "-C", str(worktree), "diff", "--cached", "--quiet", "--", TASK_OUTPUT_PREFIX],
+        check=False,
+    )
+    if diff.returncode == 0:
+        return
+    run(
+        [
+            "git", "-C", str(worktree), "commit", "-m",
+            "archive(%s): %s" % (machine_id, job_id), "--", TASK_OUTPUT_PREFIX,
+        ]
+    )
+    run(["git", "-C", str(worktree), "push", "origin", "HEAD:results/%s" % machine_id])
+    print("[agent] archived evaluation files for", job_id, flush=True)
+
+
+def process_inplace_eval(machine_id, worktree, job):
+    job_id = str(job.get("job_id") or "").strip()
+    request_id = str(job.get("request_id") or "").strip()
+    print("[agent] claimed eval %s for %s" % (request_id or job_id, job_id), flush=True)
+    interrupt_other_running(worktree, machine_id, job_id)
+    patch_eval_shard(worktree, machine_id, job, "running")
+    archive_dirs = None
+    archive_before = {}
+    log_path = None
+    exit_code = 1
+    eval_error = ""
+    try:
+        archive_dirs = archived_eval_dirs(worktree, job)
+        archive_before = archive_snapshot(archive_dirs)
+        job_for_run = dict(job)
+        job_for_run["job_id"] = request_id or job_id
+        exit_code, log_path = execute_command(job_for_run, archive_dirs)
+        archive_inplace_scores(worktree, machine_id, job_id, archive_dirs, archive_before)
+    except Exception as exc:
+        eval_error = str(exc)
+        exit_code, log_path = record_eval_failure({"job_id": request_id or job_id}, eval_error)
+    eval_dir = ""
+    if archive_dirs:
+        eval_dir = str(archive_dirs[0])
+    if exit_code == 0:
+        patch_eval_shard(
+            worktree,
+            machine_id,
+            job,
+            "completed",
+            log_path=log_path,
+            eval_dir=eval_dir,
+        )
+    else:
+        if not eval_error:
+            eval_error = log_tail_text(log_path, 8) or "远程评分失败"
+        patch_eval_shard(
+            worktree,
+            machine_id,
+            job,
+            "failed",
+            log_path=log_path,
+            eval_error=eval_error,
+        )
+    return True
+
+
 def process_one(machine_id, job_id=""):
     pull_main()
     worktree, _branch = ensure_results_worktree(machine_id)
@@ -646,6 +910,10 @@ def process_one(machine_id, job_id=""):
             return False
         job_id = job.get("job_id") or path.stem
         job["job_id"] = job_id
+        if is_eval_inplace(job):
+            job["request_id"] = job.get("request_id") or path.stem
+    if is_eval_inplace(job):
+        return process_inplace_eval(machine_id, worktree, job)
     print("[agent] claimed %s" % job_id, flush=True)
     interrupt_other_running(worktree, machine_id, job_id)
     running_path = write_shard(job, machine_id, "running")
