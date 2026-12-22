@@ -120,7 +120,7 @@
         <div class="grid">
           <div><label>任务编号</label><div class="job-id" id="jobId">下发后生成</div></div>
           <div><label>kind</label><input name="kind" /></div>
-          <div><label>command</label><select name="command"><option value="cd examples &amp;&amp; ./run_steer_eval_vanilla.sh">cd examples &amp;&amp; ./run_steer_eval_vanilla.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_prompt.sh">cd examples &amp;&amp; ./run_steer_eval_prompt.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_caa.sh">cd examples &amp;&amp; ./run_steer_eval_caa.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_reps.sh">cd examples &amp;&amp; ./run_steer_eval_reps.sh</option></select></div>
+          <div><label>command</label><select name="command"><option value="cd examples &amp;&amp; ./run_steer_eval_vanilla.sh">cd examples &amp;&amp; ./run_steer_eval_vanilla.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_prompt.sh">cd examples &amp;&amp; ./run_steer_eval_prompt.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_caa.sh">cd examples &amp;&amp; ./run_steer_eval_caa.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_reps.sh">cd examples &amp;&amp; ./run_steer_eval_reps.sh</option><option value="cd examples &amp;&amp; ./run_steer_eval_gate_steer.sh">cd examples &amp;&amp; ./run_steer_eval_gate_steer.sh</option></select></div>
           <div><label>model</label><input name="model" /></div>
           <div><label>layer</label><input name="layer" type="number" /></div>
           <div><label>dataset</label><input name="dataset" /></div>
@@ -242,12 +242,13 @@ function methodFromCommand(command) {
   if (text.indexOf("run_steer_eval_prompt.sh") >= 0) return "prompt";
   if (text.indexOf("run_steer_eval_reps.sh") >= 0) return "reps";
   if (text.indexOf("run_steer_eval_caa.sh") >= 0) return "caa";
+  if (text.indexOf("run_steer_eval_gate_steer.sh") >= 0) return "gate_steer";
   return "";
 }
 
 function steerCommand(command, method) {
   const fromCommand = methodFromCommand(command);
-  const name = fromCommand || (method === "vanilla" || method === "prompt" || method === "reps" ? method : "caa");
+  const name = fromCommand || (method === "vanilla" || method === "prompt" || method === "reps" || method === "gate_steer" ? method : "caa");
   return "cd examples && ./run_steer_eval_" + name + ".sh";
 }
 
@@ -838,7 +839,7 @@ function taskMethodKey(method) {
   if (value === "prompt" || value.indexOf("prompt") === 0) return "prompt";
   if (value.indexOf("cast") >= 0) return "cast";
   if (value.indexOf("pixel") >= 0) return "pixel";
-  if (value.indexOf("gatesteer") >= 0) return "gatesteer";
+  if (value === "gate_steer" || value.indexOf("gatesteer") >= 0) return "gatesteer";
   return "";
 }
 
@@ -1314,6 +1315,7 @@ function fileMethodKey(file) {
   const value = String(file.method || "").toLowerCase();
   if (value === "caa") return "caa";
   if (value === "vanilla") return "vanilla";
+  if (value === "gate_steer" || value.indexOf("gatesteer") >= 0) return "gatesteer";
   return "";
 }
 

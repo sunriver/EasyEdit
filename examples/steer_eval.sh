@@ -159,12 +159,17 @@ steer_vector_load_dir="[vectors/$model/${dataset}/${gen_out_path}]"
 if [ "$use_pca" = true ] ; then
     echo "PCA is enabled for CAA method."
     generation_output_dir=generation/$model/${dataset}/${gen_out_path}/pca/layer_${layers}_multip_${multipliers}
-
+elif [ "$method" = "gate_steer" ] ; then
+    generation_output_dir=generation/$model/${dataset}/${gen_out_path}/${method}/layer_${layers}_gate
 else
     generation_output_dir=generation/$model/${dataset}/${gen_out_path}/${method}/layer_${layers}_multip_${multipliers}
 fi
 
-logdir=logs/${model}/${dataset}/${gen_out_path}/${method}/layer_${layers}_multip_${multipliers}.log 
+if [ "$method" = "gate_steer" ] ; then
+    logdir=logs/${model}/${dataset}/${gen_out_path}/${method}/layer_${layers}_gate.log
+else
+    logdir=logs/${model}/${dataset}/${gen_out_path}/${method}/layer_${layers}_multip_${multipliers}.log
+fi
 mkdir -p logs/${model}/${dataset}/${gen_out_path}/${method}
 CUDA_VISIBLE_DEVICES=$gpu python steer_eval.py \
     model_name_or_path=${model_name_or_path} \

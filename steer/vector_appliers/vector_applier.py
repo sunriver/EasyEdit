@@ -223,8 +223,12 @@ class BaseVectorApplier:
                             if self.config.get('steer_from_end_position', False):
                                 instr_pos = self.find_instruction_end_postion(inputs['input_ids'][0])
                                 print("Steering from end position:", instr_pos)
-                                self.model.set_from_positions(instr_pos)  
+                                self.model.set_from_positions(instr_pos)
+                            if hasattr(self.model, "reset_gate_steer_state"):
+                                self.model.reset_gate_steer_state()
                             output = self.model.model.generate(**inputs, **generation_params)
+                            if hasattr(self.model, "reset_gate_steer_state"):
+                                self.model.reset_gate_steer_state()
                             current_output.append(self.tokenizer.decode(output[0], skip_special_tokens=False))
                             output=output[0][inputs['input_ids'].shape[1]:]
                             text = self.tokenizer.decode(output, skip_special_tokens=True)

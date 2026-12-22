@@ -40,7 +40,7 @@ import local_cursor_eval
 JOBS_DIR = SCRIPT_DIR / "data" / "jobs" / "pending"
 JOB_CONFIG_ROOT = SCRIPT_DIR / "data" / "jobs" / "configs"
 HPARAM_ROOT = REPO_ROOT / "hparams" / "Steer" / "experiment_hparams" / "steer_eval"
-HPARAM_METHODS = ("vanilla", "prompt", "caa", "reps")
+HPARAM_METHODS = ("vanilla", "prompt", "caa", "reps", "gate_steer")
 MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 BACKUP_ROOT = SCRIPT_DIR / "result_backups"
 SHARD_PREFIX = "exp_dashboard/data/shards/"
@@ -201,6 +201,7 @@ def method_from_command(command):
         ("run_steer_eval_prompt.sh", "prompt"),
         ("run_steer_eval_reps.sh", "reps"),
         ("run_steer_eval_caa.sh", "caa"),
+        ("run_steer_eval_gate_steer.sh", "gate_steer"),
     ):
         if name in text:
             return method
@@ -289,7 +290,7 @@ def publish_job(payload):
     if payload.get("kind") == "trust_region" or method == "precompute_tr":
         method = "precompute_tr"
     if not method:
-        raise JobNotPublished(400, {"ok": False, "error": "命令只能是 vanilla、prompt、caa、reps 或置信域拟合，未下发"})
+        raise JobNotPublished(400, {"ok": False, "error": "命令只能是 vanilla、prompt、caa、reps、gate_steer 或置信域拟合，未下发"})
     job["method"] = method
     if method == "precompute_tr":
         fitted = trust_region_command(payload)
@@ -608,6 +609,12 @@ def saved_location(repo_path):
         method = located.group(1)
         layer = located.group(2)
         multiplier = located.group(3)
+    else:
+        gated = re.search(r"/([^/]+)/layer_([^/]+)_gate/[^/]+$", repo_path)
+        if gated:
+            method = gated.group(1)
+            layer = gated.group(2)
+            multiplier = "gate"
     return model, method, layer, multiplier
 
 

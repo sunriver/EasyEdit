@@ -164,6 +164,7 @@ class BlockOutputWrapper(t.nn.Module):
         self.activations = None
         self.add_activations_dict = {}  # use dict to store activations for different methods
         self.intervention_dict = {}  # use dict to store intervention instances for RePS and future methods
+        self.gate_steer = None
         
         self.from_position = None
 
@@ -220,6 +221,10 @@ class BlockOutputWrapper(t.nn.Module):
                         from_pos=self.from_position,
                     )
             output = (augmented_output,) + output[1:]
+
+        if self.gate_steer is not None:
+            steered_output = self.gate_steer.apply(output[0])
+            output = (steered_output,) + output[1:]
         
         # Intervention
         if self.intervention_dict:
@@ -296,6 +301,9 @@ class BlockOutputWrapper(t.nn.Module):
         if method_name == "all":
             self.add_activations_dict.clear()
             self.intervention_dict.clear()
+            self.gate_steer = None
+        elif method_name == "gate_steer":
+            self.gate_steer = None
         elif method_name == "reps" or method_name == "sft" or method_name == "spilt":
             # RePS uses the new intervention class
             if method_name in self.intervention_dict:
@@ -494,6 +502,10 @@ class BaseModelWrapper:
                 layer_state['intervention_dict'] = dict(layer.intervention_dict)
                 layer.intervention_dict = {}
 
+            if getattr(layer, 'gate_steer', None) is not None:
+                layer_state['gate_steer'] = layer.gate_steer
+                layer.gate_steer = None
+
             if layer_state:
                 saved_layer_state[i] = layer_state
 
@@ -505,6 +517,8 @@ class BaseModelWrapper:
                 model_layers[i].add_activations_dict = layer_state['add_activations_dict']
             if 'intervention_dict' in layer_state:
                 model_layers[i].intervention_dict = layer_state['intervention_dict']
+            if 'gate_steer' in layer_state:
+                model_layers[i].gate_steer = layer_state['gate_steer']
 
     def _lm_head(self):
         """The output projection. Override if a subclass nests it elsewhere."""
@@ -564,6 +578,17 @@ class BaseModelWrapper:
         """Set activations to be added for activation addition methods. Supports storing separate activations for different methods via method_name."""
         self._decoder_layers()[layer].add(activations, method_name)
 
+    def set_gate_steer(self, layer, controller):
+        self._decoder_layers()[layer].gate_steer = controller
+
+    def reset_gate_steer_state(self):
+        if self.model is None:
+            return
+        for layer in self._decoder_layers():
+            controller = getattr(layer, "gate_steer", None)
+            if controller is not None:
+                controller.reset_state()
+
     def set_intervention(self, layer, intervention, method_name):
         self._decoder_layers()[layer].set_intervention(intervention, method_name)
 
@@ -611,7 +636,7 @@ class BaseModelWrapper:
             
     def reset(self, method_name):
         method_name = method_name.lower()
-        if method_name in ['caa', 'vector_prompt','sae_feature','sta', 'reps', 'sft', 'spilt']:
+        if method_name in ['caa', 'vector_prompt','sae_feature','sta', 'reps', 'sft', 'spilt', 'gate_steer']:
             if self.VLLM_model is not None and self.model is None:
                 try:
                     from steer.vector_appliers.vllm_activation_utils import reset_vllm_activation_layers
@@ -865,6 +890,9 @@ class GPTWrapper(BaseModelWrapper):
             self.model.transformer.module.h[layer].add(activations, method_name)
         else:
             self.model.transformer.h[layer].add(activations, method_name)
+
+    def set_gate_steer(self, layer, controller):
+        self._decoder_layers()[layer].gate_steer = controller
     
     def set_intervention(self, layer, intervention, method_name):
         if isinstance(self.model.transformer, Hack_no_grad):
@@ -904,7 +932,7 @@ class GPTWrapper(BaseModelWrapper):
             
     def reset(self, method_name):
         method_name = method_name.lower()
-        if method_name in ['caa', 'vector_prompt','sae_feature','sta', 'reps', 'sft', 'spilt']:
+        if method_name in ['caa', 'vector_prompt','sae_feature','sta', 'reps', 'sft', 'spilt', 'gate_steer']:
             if isinstance(self.model.transformer, Hack_no_grad):  #if the model is wrapped by Hack_no_grad, then the layers are in the module
                 model_layers = self.model.transformer.module.h
             else:

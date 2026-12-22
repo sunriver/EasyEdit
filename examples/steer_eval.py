@@ -83,7 +83,10 @@ def main(top_cfg: DictConfig):
                     train_dataset_for_concept = {
                         f'steer_eval_concept_{i}': concept_train_data
                     }
-                    vector_path = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/{method}/layer_{top_cfg.layers[0]}.pt"
+                    if method == "gate_steer":
+                        vector_path = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/caa_vector/layer_{top_cfg.layers[0]}.pt"
+                    else:
+                        vector_path = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/{method}/layer_{top_cfg.layers[0]}.pt"
                     if os.path.exists(vector_path) :
                         print(f"{color.RED}Vectors already exist at {vector_path}, skipping generation.{color.END}")
                     else:
@@ -99,6 +102,9 @@ def main(top_cfg: DictConfig):
                     
             if generate_response:
                 print(f"{color.BLUE}Generating responses for concept {i}...{color.END}")
+                if method == "gate_steer":
+                    vector_applier.hparams_dict[method].steer_vector_load_dir = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/caa_vector"
+                    vector_applier.hparams_dict[method].train_dataset = concept_train_data
                 
                 if method == "prompt":
                     with open(f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/prompt/layer_{top_cfg.layers[0]}.json", "r", encoding="utf-8") as f:
@@ -120,6 +126,9 @@ def main(top_cfg: DictConfig):
                             vector_applier.hparams_dict[method].steer_vector_load_dir = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/pca_vector"
                         else:
                             vector_applier.hparams_dict[method].steer_vector_load_dir = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/caa_vector"
+                    elif method == "gate_steer":
+                        vector_applier.hparams_dict[method].steer_vector_load_dir = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/caa_vector"
+                        vector_applier.hparams_dict[method].train_dataset = concept_train_data
                     elif method == "reps_vector":
                         vector_applier.hparams_dict[method].steer_vector_load_dir = f"{top_cfg.steer_vector_output_dirs[0]}/steer_eval_concept_{i}/reps_vector"
                     elif method == "reps":

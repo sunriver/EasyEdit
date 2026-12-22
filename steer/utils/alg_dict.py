@@ -4,6 +4,7 @@ from ..vector_generators.sae_feature.generate_sae_feature_hparam import SaeFeatu
 from ..vector_generators.sta.generate_sta_hparam import STAHyperParams
 from ..vector_generators.vector_prompt.generate_vector_prompt_hparam import VectorPromptHyperParams
 from ..vector_generators.caa.generate_caa_hparam import CAAHyperParams
+from ..vector_generators.gate_steer.generate_gate_steer_hparam import GateSteerHyperParams
 from ..vector_generators.lm_steer.generate_lm_steer_hparam import LmSteerHyperParams
 from ..vector_generators.merge.generate_merge_vector_hparams import MergeVectorHyperParams
 from ..vector_generators.reps.generate_reps_hparams import RePSHyperParams
@@ -13,6 +14,7 @@ from ..vector_generators.spilt.generate_spilt_hparams import SpiltHyperParams
 from ..vector_appliers.sae_feature.apply_sae_feature_hparam import ApplySaeFeatureHyperParams
 from ..vector_appliers.sta.apply_sta_hparam import ApplySTAHyperParams
 from ..vector_appliers.caa.apply_caa_hparam import ApplyCAAHyperParams
+from ..vector_appliers.gate_steer.apply_gate_steer_hparam import ApplyGateSteerHyperParams
 from ..vector_appliers.reps.apply_reps_hparam import ApplyRepsHyperParams
 from ..vector_appliers.vector_prompt.apply_vector_prompt_hparam import ApplyVectorPromptHyperParams
 from ..vector_appliers.lm_steer.apply_lm_steer_hparam import ApplyLmSteerHyperParams
@@ -24,6 +26,7 @@ from ..vector_appliers.spilt.apply_spilt_hparam import ApplySpiltHyperParams
 
 from ..vector_generators.lm_steer.generate_lm_steer_delta import generate_lm_steer_delta
 from ..vector_generators.caa.generate_caa_vectors import generate_caa_vectors
+from ..vector_generators.gate_steer.generate_gate_steer_vectors import generate_gate_steer_vectors
 from ..vector_generators.vector_prompt.generate_vector_prompt_vectors import generate_vector_prompt_vectors
 from ..vector_generators.merge.generate_merge_vectors import generate_merge_vector
 from ..vector_generators.reps.generate_reps import generate_reps
@@ -32,6 +35,7 @@ from ..vector_generators.spilt.generate_spilt import generate_spilt
 
 from ..vector_appliers.lm_steer.apply_lm_steer import apply_lm_steer
 from ..vector_appliers.caa.apply_caa import apply_caa
+from ..vector_appliers.gate_steer.apply_gate_steer import apply_gate_steer
 from ..vector_appliers.reps.apply_reps import apply_reps
 from ..vector_appliers.vector_prompt.apply_vector_prompt import apply_vector_prompt
 from ..vector_appliers.sae_feature.apply_sae_feature import apply_sae_feature
@@ -78,6 +82,7 @@ HYPERPARAMS_CLASS_DICT = {
     'sta': {'train': STAHyperParams, 'apply': ApplySTAHyperParams},
     'vector_prompt': {'train': VectorPromptHyperParams, 'apply': ApplyVectorPromptHyperParams},
     'caa': {'train': CAAHyperParams, 'apply': ApplyCAAHyperParams},
+    'gate_steer': {'train': GateSteerHyperParams, 'apply': ApplyGateSteerHyperParams},
     'prompt': {'apply': ApplyPromptHyperParams},
     'vanilla': {'apply': ApplyVanillaHyperParams},
     'merge_vector': {'train': MergeVectorHyperParams, 'apply': ApplyMergeVectorHyperParams},
@@ -89,6 +94,7 @@ HYPERPARAMS_CLASS_DICT = {
 METHODS_CLASS_DICT = {
     'lm_steer': {'train': generate_lm_steer_delta, 'apply': apply_lm_steer},
     'caa': {'train': generate_caa_vectors, 'apply': apply_caa},
+    'gate_steer': {'train': generate_gate_steer_vectors, 'apply': apply_gate_steer},
     'vector_prompt': {'train': generate_vector_prompt_vectors, 'apply': apply_vector_prompt},
     'sae_feature': {'train': generate_sae_feature_vectors, 'apply': apply_sae_feature},
     'sta': {'train': generate_sta_vectors, 'apply': apply_sta},
