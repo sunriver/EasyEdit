@@ -15,12 +15,12 @@
   "multiplier": 0,
   "train_hparam": "",
   "apply_hparam": "",
-  "status": "running",
-  "exit_code": null,
+  "status": "failed",
+  "exit_code": 1,
   "started_at": "2026-12-23T01:48:25Z",
-  "updated_at": "2026-12-23T01:48:25Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-23T01:55:27Z",
+  "finished_at": "2026-12-23T01:55:27Z",
+  "duration_sec": 422,
   "command": "cd examples && python precompute_trust_region.py --model ../hf_models/gemma-2-2b-it --dtype float16 --layer 20 --rank 128 --quantiles 0.85 0.90 0.95 0.99 --prompts_dir data/SteerEval --num_prompts 600 --max_new_tokens 64 --out_path vectors/gemma-2-2b-it/trust_region_layer_20.pt",
   "judge_model": null,
   "notes": "job_id=trust_region_develop-140-t4_20261223T014740Z_7a7278 kind=trust_region generate_response=true evaluate=false",
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "Traceback (most recent call last):\n  File \"/data/output/workspace_gpu1/EasyEdit/examples/precompute_trust_region.py\", line 21, in <module>\n    from steer.models.get_model import get_model\n  File \"/data/output/workspace_gpu1/EasyEdit/steer/models/__init__.py\", line 1, in <module>\n    from .get_model import *\n  File \"/data/output/workspace_gpu1/EasyEdit/steer/models/get_model.py\", line 1, in <module>\n    from .model_wrapper import GPTWrapper, GemmaWrapper, LlamaWrapper, QwenWrapper\n  File \"/data/output/workspace_gpu1/EasyEdit/steer/models/model_wrapper.py\", line 7, in <module>\n    from steer.models.utils import add_vector_from_position # find_instruction_end_postion\n  File \"/data/output/workspace_gpu1/EasyEdit/steer/models/utils.py\", line 2, in <module>\n    import matplotlib.pyplot as plt\nModuleNotFoundError: No module named 'matplotlib'"
 }
