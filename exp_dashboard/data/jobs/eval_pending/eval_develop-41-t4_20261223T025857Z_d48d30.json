@@ -1,0 +1,30 @@
+{
+  "kind": "eval_inplace",
+  "machine_id": "develop-41-t4",
+  "job_id": "ping_develop-41-t4_20261222T021353Z_93296a",
+  "request_id": "eval_develop-41-t4_20261223T025857Z_d48d30",
+  "command": "cd examples && ./run_steer_eval_gate_steer.sh",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "gate_steer",
+  "multiplier": 1,
+  "stage": "ping",
+  "task_key": "ping",
+  "generate_response": "false",
+  "evaluate": "true",
+  "target_job_id": "ping_develop-41-t4_20261222T021353Z_93296a",
+  "eval_dirs": [
+    "examples/generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate"
+  ],
+  "eval_datasets": [
+    "personality"
+  ],
+  "eval_levels": [
+    "L1"
+  ],
+  "eval_model": "glm-5.4",
+  "eval_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "status": "pending",
+  "created_at": "2026-12-23T02:58:57Z"
+}
