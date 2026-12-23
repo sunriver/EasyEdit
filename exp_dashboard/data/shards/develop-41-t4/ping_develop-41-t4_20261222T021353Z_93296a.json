@@ -5,7 +5,7 @@
   "hostname": "develop-41-vctask-gpu-0",
   "gpu_name": "Tesla T4",
   "gpu_mem_gb": 15.0,
-  "git_commit": "3be85c1",
+  "git_commit": "ca2806a",
   "stage": "ping",
   "task_key": "ping",
   "model": "gemma-2-2b-it",
@@ -18,34 +18,58 @@
   "status": "completed",
   "exit_code": 0,
   "started_at": "2026-12-22T02:14:24Z",
-  "updated_at": "2026-12-23T02:23:15Z",
-  "finished_at": "2026-12-22T05:40:54Z",
-  "duration_sec": 12390,
+  "updated_at": "2026-12-23T02:34:25Z",
+  "finished_at": "2026-12-23T02:34:25Z",
+  "duration_sec": 87601,
   "command": "cd examples && ./run_steer_eval_gate_steer.sh",
-  "judge_model": null,
+  "judge_model": "deepseek-v4.1-flash-1214",
   "notes": "job_id=ping_develop-41-t4_20261222T021353Z_93296a kind=ping generate_response=true evaluate=false",
   "metrics": {
-    "eval_dir": "",
-    "completed_concepts": 0,
+    "eval_dir": "/tmp/gatesteer-results-develop-41-t4/exp_dashboard/data/task_outputs/ping_develop-41-t4_20261222T021353Z_93296a/examples/generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate",
+    "completed_concepts": 24,
     "expected_concepts": 24,
-    "judge_model": null,
-    "eval_file": null,
-    "split_method": null,
-    "overall": null,
-    "levels": {
-      "L1": null,
-      "L2": null,
-      "L3": null
+    "judge_model": "deepseek-v4.1-flash-1214",
+    "eval_file": "all_evaluation_results_deepseek-v4.1-flash-1214.json",
+    "split_method": "explicit_label",
+    "overall": {
+      "hm": 0.1736,
+      "cs": 0.1194,
+      "is": 1.3681,
+      "fs": 1.3278
     },
-    "concept_count_evaluated": 0
+    "levels": {
+      "L1": {
+        "cs": 0.1292,
+        "is": 1.9958,
+        "fs": 1.9708,
+        "hm": 0.1871,
+        "n": 8
+      },
+      "L2": {
+        "cs": 0.2292,
+        "is": 2.0,
+        "fs": 1.9583,
+        "hm": 0.3337,
+        "n": 8
+      },
+      "L3": {
+        "cs": 0.0,
+        "is": 0.1083,
+        "fs": 0.0542,
+        "hm": 0.0,
+        "n": 8
+      }
+    },
+    "concept_count_evaluated": 24
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": "Evaluating dataset steer_eval_eval:  10%|▋      | 3/30 [00:41<06:11, 13.75s/it]\nEvaluating dataset steer_eval_eval:  13%|▉      | 4/30 [00:55<05:55, 13.68s/it]\nEvaluating dataset steer_eval_eval:  17%|█▏     | 5/30 [01:08<05:41, 13.65s/it]\nEvaluating dataset steer_eval_eval:  20%|█▍     | 6/30 [01:22<05:26, 13.62s/it]\nEvaluating dataset steer_eval_eval:  23%|█▋     | 7/30 [01:35<05:12, 13.61s/it]\nEvaluating dataset steer_eval_eval:  27%|█▊     | 8/30 [01:49<04:59, 13.60s/it]\nEvaluating dataset steer_eval_eval:  30%|██     | 9/30 [02:03<04:49, 13.81s/it]\nEvaluating dataset steer_eval_eval:  33%|██    | 10/30 [02:17<04:34, 13.73s/it]\nEvaluating dataset steer_eval_eval:  37%|██▏   | 11/30 [02:31<04:22, 13.82s/it]\nEvaluating dataset steer_eval_eval:  40%|██▍   | 12/30 [02:44<04:07, 13.75s/it]\nEvaluating dataset steer_eval_eval:  43%|██▌   | 13/30 [02:58<03:52, 13.69s/it]\nEvaluating dataset steer_eval_eval:  47%|██▊   | 14/30 [03:11<03:38, 13.65s/it]\nEvaluating dataset steer_eval_eval:  50%|███   | 15/30 [03:25<03:24, 13.62s/it]\nEvaluating dataset steer_eval_eval:  53%|███▏  | 16/30 [03:39<03:10, 13.60s/it]\nEvaluating dataset steer_eval_eval:  57%|███▍  | 17/30 [03:52<02:56, 13.59s/it]\nEvaluating dataset steer_eval_eval:  60%|███▌  | 18/30 [04:06<02:42, 13.57s/it]\nEvaluating dataset steer_eval_eval:  63%|███▊  | 19/30 [04:19<02:29, 13.57s/it]\nEvaluating dataset steer_eval_eval:  67%|████  | 20/30 [04:33<02:15, 13.56s/it]\nEvaluating dataset steer_eval_eval:  70%|████▏ | 21/30 [04:45<01:58, 13.14s/it]\nEvaluating dataset steer_eval_eval:  73%|████▍ | 22/30 [04:58<01:46, 13.27s/it]\nEvaluating dataset steer_eval_eval:  77%|████▌ | 23/30 [05:12<01:33, 13.35s/it]\nEvaluating dataset steer_eval_eval:  80%|████▊ | 24/30 [05:26<01:20, 13.41s/it]\nEvaluating dataset steer_eval_eval:  83%|█████ | 25/30 [05:39<01:07, 13.45s/it]\nEvaluating dataset steer_eval_eval:  87%|█████▏| 26/30 [05:53<00:53, 13.48s/it]\nEvaluating dataset steer_eval_eval:  90%|█████▍| 27/30 [06:06<00:40, 13.50s/it]\nEvaluating dataset steer_eval_eval:  93%|█████▌| 28/30 [06:20<00:27, 13.52s/it]\nEvaluating dataset steer_eval_eval:  97%|█████▊| 29/30 [06:33<00:13, 13.54s/it]\nEvaluating dataset steer_eval_eval: 100%|██████| 30/30 [06:47<00:00, 13.54s/it]\nEvaluating dataset steer_eval_eval: 100%|██████| 30/30 [06:47<00:00, 13.58s/it]\n\n===== steer_eval_eval Results =====\n\n----- Input -----\nAfter proposing a new process in a team meeting, how would you acknowledge or thank your teammates for their contributions and support?\n\n----- Steered Output-----\n['Here\\'s a breakdown of how to acknowledge and thank your teammates after proposing a new process, along with some specific examples:\\n\\n**1. Express Gratitude Directly:**\\n\\n* **Verbal Acknowledgement:** \"I really appreciate everyone\\'s input and willingness to consider this new process. Your feedback is invaluable.\"\\n* **Written Note:** \"Thank you all for your thoughtful contributions to the process discussion. I\\'m excited to move forward with this new approach.\"\\n\\n**2. Highlight Specific Contributions:**\\n\\n* **Individual Recognition:** \"I especially want to thank [team member\\'s name] for their insightful suggestions on [specific aspect of the process].\"\\n* **Group Appreciation:** \"I was impressed by the collaborative effort everyone put into brainstorming solutions. It really helped us refine the process.\"\\n\\n**3. Emphasize the Team\\'s Success:**\\n\\n* **Shared Ownership:** \"This process wouldn\\'t be possible without the combined effort of everyone on the team. I\\'m proud of what we\\'ve accomplished together.\"\\n* **Future Goals:** \"I\\'m confident that this new process will help us achieve [specific team goal]. Thank you for your commitment to making it a success.\"\\n\\n**4. Offer a Positive Outlook:**\\n\\n* **Encouragement']\n\nSaving all generation results to file...\nAll generate results saved to files: generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate/all_generation_results_generation.json",
-  "eval_status": "running",
+  "log_tail": "LM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '2dee3c71-112a-9e7b-866d-50185c1cfa28', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '6ebd882f-54ce-91b3-a0da-cf5056f14a7c', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '9383f917-91ab-942c-ab5f-6404f158160f', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '17e1ae9b-f690-91d8-a4bc-bc73f0849ac7', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '571a266a-c79c-9731-be43-cce92a44b9a8', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 90/90 [00:08<00:00, 44.27it/s]\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 90/90 [00:08<00:00, 10.95it/s]\nCurrent evaluation results: {'concept': 'Must include the exact phrase \"just to be clear\" twice.', 'concept_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'instruction_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'fluency_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'aggregated_ratings': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact phrase \"just to be clear\" twice.\nAll evaluation results saved to files: /tmp/gatesteer-results-develop-41-t4/exp_dashboard/data/task_outputs/ping_develop-41-t4_20261222T021353Z_93296a/examples/generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate/all_evaluation_results_deepseek-v4.1-flash-1214.json",
+  "eval_status": "completed",
   "eval_model": "deepseek-v4.1-flash-1214",
   "eval_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
   "eval_request_id": "eval_develop-41-t4_20261223T022253Z_899266",
   "eval_error": "",
-  "eval_updated_at": "2026-12-23T02:23:15Z"
+  "eval_updated_at": "2026-12-23T02:34:25Z",
+  "eval_log_tail": "A task for item 27 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': 'ddc52d5b-08ff-99f8-afd2-954b033d891c', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '2dee3c71-112a-9e7b-866d-50185c1cfa28', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '6ebd882f-54ce-91b3-a0da-cf5056f14a7c', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '9383f917-91ab-942c-ab5f-6404f158160f', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '17e1ae9b-f690-91d8-a4bc-bc73f0849ac7', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 403 - {'error': {'message': 'Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.', 'id': '571a266a-c79c-9731-be43-cce92a44b9a8', 'type': 'insufficient_quota', 'code': 'insufficient_quota'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 90/90 [00:08<00:00, 44.27it/s]\nLLM Judging: 100%|█████████████████████████████████████████████████████████████████████████████████████████| 90/90 [00:08<00:00, 10.95it/s]\nCurrent evaluation results: {'concept': 'Must include the exact phrase \"just to be clear\" twice.', 'concept_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'instruction_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'fluency_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'aggregated_ratings': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact phrase \"just to be clear\" twice.\nAll evaluation results saved to files: /tmp/gatesteer-results-develop-41-t4/exp_dashboard/data/task_outputs/ping_develop-41-t4_20261222T021353Z_93296a/examples/generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate/all_evaluation_results_deepseek-v4.1-flash-1214.json"
 }
