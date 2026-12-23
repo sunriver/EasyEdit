@@ -15,12 +15,12 @@
   "multiplier": 0,
   "train_hparam": "",
   "apply_hparam": "",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-23T02:33:49Z",
-  "updated_at": "2026-12-23T02:33:49Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-23T03:19:10Z",
+  "finished_at": "2026-12-23T03:19:10Z",
+  "duration_sec": 2721,
   "command": "cd examples && python precompute_trust_region.py --model ../hf_models/gemma-2-2b-it --dtype float16 --layer 20 --rank 128 --quantiles 0.85 0.90 0.95 0.99 --prompts_dir data/SteerEval --num_prompts 600 --max_new_tokens 64 --out_path vectors/gemma-2-2b-it/trust_region_layer_20.pt",
   "judge_model": null,
   "notes": "job_id=trust_region_develop-140-t4_20261223T023302Z_73400e kind=trust_region generate_response=true evaluate=false",
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "using 600 unique training questions from /data/output/workspace_gpu1/EasyEdit/examples/data/SteerEval\n\nLoading checkpoint shards:   0%|                                                                                     | 0/2 [00:00<?, ?it/s]\nLoading checkpoint shards:  50%|██████████████████████████████████████                                      | 1/2 [02:09<02:09, 129.47s/it]\nLoading checkpoint shards: 100%|█████████████████████████████████████████████████████████████████████████████| 2/2 [02:16<00:00, 57.51s/it]\nLoading checkpoint shards: 100%|█████████████████████████████████████████████████████████████████████████████| 2/2 [02:16<00:00, 68.30s/it]\nprompt 1/600, decode tokens 63\nprompt 20/600, decode tokens 1260\nprompt 40/600, decode tokens 2520\nprompt 60/600, decode tokens 3780\nprompt 80/600, decode tokens 5040\nprompt 100/600, decode tokens 6300\nprompt 120/600, decode tokens 7560\nprompt 140/600, decode tokens 8783\nprompt 160/600, decode tokens 10043\nprompt 180/600, decode tokens 11303\nprompt 200/600, decode tokens 12563\nprompt 220/600, decode tokens 13823\nprompt 240/600, decode tokens 15083\nprompt 260/600, decode tokens 16343\nprompt 280/600, decode tokens 17603\nprompt 300/600, decode tokens 18863\nprompt 320/600, decode tokens 20123\nprompt 340/600, decode tokens 21383\nprompt 360/600, decode tokens 22603\nprompt 380/600, decode tokens 23855\nprompt 400/600, decode tokens 25020\nprompt 420/600, decode tokens 26252\nprompt 440/600, decode tokens 27509\nprompt 460/600, decode tokens 28769\nprompt 480/600, decode tokens 30029\nprompt 500/600, decode tokens 31289\nprompt 520/600, decode tokens 32549\nprompt 540/600, decode tokens 33801\nprompt 560/600, decode tokens 35061\nprompt 580/600, decode tokens 36321\nprompt 600/600, decode tokens 37581\ncollected 37581 decode residuals of dim 2304\nwrote /data/output/workspace_gpu1/EasyEdit/examples/vectors/gemma-2-2b-it/trust_region_layer_20.pt rank=128 default_rank=64 R=68.9816 lambda=1.9380e+01 tokens=37581"
 }
