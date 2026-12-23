@@ -53,7 +53,7 @@
   .file-wrap td:nth-child(2) { word-break: break-all; }
   h3 { margin: 0 0 8px; font-size: 15px; }
   .paper-note { margin: 0 0 8px; color: #5a677d; font-size: 12px; }
-  #localCursorStatus, #message { white-space: pre-line; }
+  #localCursorStatus, #remoteEvalStatus, #message { white-space: pre-line; }
   .paper-table td, .concept-table td { white-space: pre-line; }
   .paper-table td.pending { color: #8a94a6; }
   .paper-table td.ready { background: #fef3c7; }
@@ -64,6 +64,13 @@
   .check-row input[type=checkbox] { width: auto; margin: 0; }
   .eval-env-box { margin-top: 12px; padding: 12px 14px; background: #f8fafc; border: 1px solid #dce3ef; border-radius: 10px; }
   .eval-env-box h4 { margin: 0 0 8px; font-size: 13px; color: #162032; }
+  .eval-filter { position: relative; }
+  .eval-filter-btn { width: 100%; text-align: left; background: #fff; color: #162032; font-weight: 500; border: 1px solid #dce3ef; }
+  .eval-filter-menu { position: absolute; z-index: 5; left: 0; right: 0; margin-top: 4px; padding: 8px; background: #fff; border: 1px solid #dce3ef; border-radius: 8px; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08); }
+  .eval-filter-menu label { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: #162032; font-size: 13px; cursor: pointer; }
+  .eval-filter-menu label:last-child { margin-bottom: 0; }
+  .eval-filter-menu input { width: auto; margin: 0; }
+  .eval-filter-empty { color: #8a94a6; font-size: 12px; }
   .eval-banner { margin: 0 0 12px; padding: 10px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; color: #1e3a8a; font-size: 13px; }
   .task-actions { display: flex; gap: 8px; margin-top: 12px; }
 </style>
@@ -96,11 +103,44 @@
           <button type="button" id="evalOnlyBtn">远程跑分</button>
           <button type="button" id="localCursorBtn">本地 Cursor 跑分</button>
         </div>
+        <div class="eval-env-box hidden" id="remoteEvalBox">
+          <h4>远程跑分（只评该任务已归档的测试集文本，结果写回本页）</h4>
+          <div class="grid">
+            <div><label>BASE_URL</label><input id="remoteEvalBaseUrl" placeholder="例如 https://api.deepseek.com" /></div>
+            <div><label>API_KEY</label><input id="remoteEvalApiKey" type="password" autocomplete="off" placeholder="输入 DeepSeek API Key" /></div>
+            <div><label>EVAL_MODEL</label><input id="remoteEvalModel" placeholder="deepseek-flash" /></div>
+            <div class="eval-filter">
+              <label>数据集</label>
+              <button type="button" class="eval-filter-btn" id="remoteEvalDatasetBtn">请选择数据集</button>
+              <div class="eval-filter-menu hidden" id="remoteEvalDatasetMenu"></div>
+            </div>
+            <div class="eval-filter">
+              <label>概览层级</label>
+              <button type="button" class="eval-filter-btn" id="remoteEvalLevelBtn">请选择层级</button>
+              <div class="eval-filter-menu hidden" id="remoteEvalLevelMenu"></div>
+            </div>
+          </div>
+          <p class="paper-note" id="remoteEvalHint" style="margin-top:8px;"></p>
+          <div class="actions">
+            <button type="button" id="remoteEvalStart">开始远程跑分</button>
+          </div>
+          <p class="paper-note" id="remoteEvalStatus"></p>
+        </div>
         <div class="eval-env-box hidden" id="localCursorBox">
           <h4>本地 Cursor 跑分（只评测试集，用本机已登录的 cursor-agent）</h4>
           <div class="grid">
             <div><label>Cursor 模型</label><select id="cursorModel"><option value="composer-2.5">composer-2.5</option></select></div>
             <div><label>CURSOR_API_KEY（可选）</label><input id="cursorApiKey" type="password" autocomplete="off" placeholder="留空则用本机已登录的 cursor-agent" /></div>
+            <div class="eval-filter">
+              <label>数据集</label>
+              <button type="button" class="eval-filter-btn" id="localEvalDatasetBtn">请选择数据集</button>
+              <div class="eval-filter-menu hidden" id="localEvalDatasetMenu"></div>
+            </div>
+            <div class="eval-filter">
+              <label>概览层级</label>
+              <button type="button" class="eval-filter-btn" id="localEvalLevelBtn">请选择层级</button>
+              <div class="eval-filter-menu hidden" id="localEvalLevelMenu"></div>
+            </div>
           </div>
           <p class="paper-note" id="cursorKeyHint" style="margin-top:8px;"></p>
           <div class="actions">
@@ -205,11 +245,18 @@ let taskOutputs = [];
 let mode = "machines";
 let defaultConfig = {};
 let evalApiKeySet = false;
+let evalFilterTaskId = "";
+const evalFilterState = {
+  remote: {datasets: [], levels: []},
+  local: {datasets: [], levels: []}
+};
 let cursorApiKeySet = false;
 let localEvalTimer = null;
 let runningLocalEvals = [];
 let seenRunningEvalIds = new Set();
 let localEvalAutoJob = "";
+let pendingRemoteEval = null;
+let remoteEvalTimer = null;
 let formMode = "create";
 let currentTaskShard = null;
 
@@ -490,7 +537,7 @@ function renderMachineList() {
       name.textContent = id || "未命名任务";
       const state = document.createElement("span");
       state.className = "task-status";
-      state.dataset.baseStatus = statusLabel(displayStatus(shard));
+      state.dataset.baseStatus = sidebarStatusText(shard);
       const running = runningEvalFor(id);
       state.textContent = state.dataset.baseStatus + (running ? " · " + localEvalProgressText(running) : "");
       item.dataset.jobId = id;
@@ -522,12 +569,46 @@ function noteTag(shard, key) {
 }
 
 function evalStatusText(shard) {
+  const live = remoteEvalState(shard);
+  if (live === "pending") return "评分已下发";
+  if (live === "running") return "正在评分";
+  if (live === "failed") return "评分失败";
+  if (live === "completed" || taskFilesFor(shard).some((file) => (file.scores || []).length > 0)) {
+    return "已评分";
+  }
   const ev = noteTag(shard, "evaluate").toLowerCase();
   const gen = noteTag(shard, "generate_response").toLowerCase();
   if (ev === "true") {
     return gen === "false" ? "单独评分（跳过生成）" : "生成后自动评分";
   }
   return "不开启";
+}
+
+function remoteEvalState(shard) {
+  const id = taskId(shard);
+  if (pendingRemoteEval && pendingRemoteEval.job_id === id) {
+    const shardState = String((shard && shard.eval_status) || "");
+    if (shardState === "running" || shardState === "completed" || shardState === "failed") return shardState;
+    return "pending";
+  }
+  return String((shard && shard.eval_status) || "");
+}
+
+function evalStatusLabel(status) {
+  if (status === "pending") return "评分已下发";
+  if (status === "running") return "评分中";
+  if (status === "completed") return "评分完成";
+  if (status === "failed") return "评分失败";
+  return "";
+}
+
+function sidebarStatusText(shard) {
+  const base = statusLabel(displayStatus(shard));
+  const live = remoteEvalState(shard);
+  const extra = evalStatusLabel(live);
+  if (!extra) return base;
+  const model = String((shard && shard.eval_model) || (pendingRemoteEval && pendingRemoteEval.job_id === taskId(shard) && pendingRemoteEval.eval_model) || "").trim();
+  return extra && model ? (base + " · " + extra + "（" + model + "）") : (base + " · " + extra);
 }
 
 function uniqueJoined(values) {
@@ -578,6 +659,7 @@ function fillTask(shard) {
     ["method", shard.method],
     ["multiplier", shard.multiplier],
     ["评分", evalStatusText(shard)],
+    ["评分状态", evalStatusLabel(remoteEvalState(shard)) || "未开始"],
     ["评分模型", judgeMetaText(shard, "judge_model", "eval_model")],
     ["评分接口", judgeMetaText(shard, "judge_base_url", "eval_base_url")],
     ["状态", statusLabel(displayStatus(shard))],
@@ -588,6 +670,10 @@ function fillTask(shard) {
   if (targetJob) {
     const statusAt = fields.findIndex((field) => field[0] === "状态");
     fields.splice(statusAt < 0 ? fields.length : statusAt, 0, ["原任务", targetJob]);
+  }
+  if (remoteEvalState(shard) === "failed" && shard.eval_error) {
+    const statusAt = fields.findIndex((field) => field[0] === "状态");
+    fields.splice(statusAt < 0 ? fields.length : statusAt, 0, ["评分失败原因", shard.eval_error]);
   }
   const root = document.getElementById("taskFields");
   root.innerHTML = "";
@@ -606,7 +692,13 @@ function fillTask(shard) {
   const showActions = !trust && displayStatus(shard) === "completed" && hasArchivedGeneration(shard);
   document.getElementById("taskActions").classList.toggle("hidden", !showActions);
   document.getElementById("evalOnlyBtn").classList.remove("hidden");
-  if (!showActions) document.getElementById("localCursorBox").classList.add("hidden");
+  if (!showActions) {
+    document.getElementById("localCursorBox").classList.add("hidden");
+    document.getElementById("remoteEvalBox").classList.add("hidden");
+  }
+  updateRemoteEvalHint();
+  paintRemoteEvalStatus(shard);
+  ensureEvalFilters(shard);
   const hint = document.getElementById("cursorKeyHint");
   hint.textContent = cursorApiKeySet
     ? "已保存可选的 CURSOR_API_KEY。留空则用本机已登录的 cursor-agent。"
@@ -1305,10 +1397,158 @@ const PAPER_DOMAINS = [
   { key: "sentiment", label: "Sentiment" }
 ];
 const PAPER_LEVELS = ["L1", "L2", "L3"];
+const EVAL_FILTER_IDS = {
+  remote: {
+    datasetBtn: "remoteEvalDatasetBtn",
+    datasetMenu: "remoteEvalDatasetMenu",
+    levelBtn: "remoteEvalLevelBtn",
+    levelMenu: "remoteEvalLevelMenu"
+  },
+  local: {
+    datasetBtn: "localEvalDatasetBtn",
+    datasetMenu: "localEvalDatasetMenu",
+    levelBtn: "localEvalLevelBtn",
+    levelMenu: "localEvalLevelMenu"
+  }
+};
 
 function fileDomain(file) {
   const match = String(file.path || "").match(/SteerEval\/(language_features|personality|sentiment)(?:\/|$)/);
   return match ? match[1] : "";
+}
+
+function isTestGenerationFile(file) {
+  return isGenerationFile(file) && fileSplit(file) === "test";
+}
+
+function existingEvalChoices(shard, selectedDatasets) {
+  const files = taskFilesFor(shard).filter(isTestGenerationFile);
+  const datasets = [];
+  const levelsByDataset = {};
+  PAPER_DOMAINS.forEach((domain) => {
+    const domainFiles = files.filter((file) => fileDomain(file) === domain.key);
+    if (!domainFiles.length) return;
+    const levels = [];
+    domainFiles.forEach((file) => {
+      (file.concepts || []).forEach((item) => {
+        if (item && item.generated === false) return;
+        const level = conceptLevel(item && item.concept_id);
+        if (PAPER_LEVELS.indexOf(level) >= 0 && levels.indexOf(level) < 0) levels.push(level);
+      });
+    });
+    if (!levels.length) return;
+    datasets.push(domain.key);
+    levelsByDataset[domain.key] = PAPER_LEVELS.filter((level) => levels.indexOf(level) >= 0);
+  });
+  const active = (selectedDatasets || datasets).filter((key) => datasets.indexOf(key) >= 0);
+  const levels = [];
+  active.forEach((key) => {
+    (levelsByDataset[key] || []).forEach((level) => {
+      if (levels.indexOf(level) < 0) levels.push(level);
+    });
+  });
+  return {
+    datasets: datasets,
+    levels: PAPER_LEVELS.filter((level) => levels.indexOf(level) >= 0),
+    levelsByDataset: levelsByDataset
+  };
+}
+
+function domainLabel(key) {
+  const found = PAPER_DOMAINS.find((item) => item.key === key);
+  return found ? found.label : key;
+}
+
+function closeEvalFilterMenus(exceptId) {
+  ["remoteEvalDatasetMenu", "remoteEvalLevelMenu", "localEvalDatasetMenu", "localEvalLevelMenu"].forEach((id) => {
+    if (id !== exceptId) document.getElementById(id).classList.add("hidden");
+  });
+}
+
+function paintEvalFilterButton(kind, field) {
+  const ids = EVAL_FILTER_IDS[kind];
+  const selected = evalFilterState[kind][field];
+  const button = document.getElementById(field === "datasets" ? ids.datasetBtn : ids.levelBtn);
+  if (!selected.length) {
+    button.textContent = field === "datasets" ? "请选择数据集" : "请选择层级";
+    return;
+  }
+  button.textContent = field === "datasets" ? selected.map(domainLabel).join("、") : selected.join("、");
+}
+
+function renderEvalFilterMenu(kind, field, options, labels) {
+  const ids = EVAL_FILTER_IDS[kind];
+  const menu = document.getElementById(field === "datasets" ? ids.datasetMenu : ids.levelMenu);
+  menu.onclick = (event) => event.stopPropagation();
+  menu.innerHTML = "";
+  if (!options.length) {
+    const empty = document.createElement("div");
+    empty.className = "eval-filter-empty";
+    empty.textContent = field === "datasets" ? "当前任务没有可评分的数据集" : "当前所选数据集没有可评分层级";
+    menu.appendChild(empty);
+    paintEvalFilterButton(kind, field);
+    return;
+  }
+  options.forEach((value, index) => {
+    const row = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = evalFilterState[kind][field].indexOf(value) >= 0;
+    box.addEventListener("change", () => {
+      const next = options.filter((item) => {
+        if (item === value) return box.checked;
+        return evalFilterState[kind][field].indexOf(item) >= 0;
+      });
+      evalFilterState[kind][field] = next;
+      if (field === "datasets") syncEvalFilterLevels(kind);
+      paintEvalFilterButton(kind, field);
+    });
+    row.appendChild(box);
+    row.appendChild(document.createTextNode(labels[index]));
+    menu.appendChild(row);
+  });
+  paintEvalFilterButton(kind, field);
+}
+
+function syncEvalFilterLevels(kind) {
+  const shard = currentTaskShard;
+  const choices = existingEvalChoices(shard, evalFilterState[kind].datasets);
+  evalFilterState[kind].levels = evalFilterState[kind].levels.filter((level) => choices.levels.indexOf(level) >= 0);
+  if (!evalFilterState[kind].levels.length) evalFilterState[kind].levels = choices.levels.slice();
+  renderEvalFilterMenu(kind, "levels", choices.levels, choices.levels);
+}
+
+function resetEvalFilters(shard) {
+  const choices = existingEvalChoices(shard);
+  ["remote", "local"].forEach((kind) => {
+    evalFilterState[kind].datasets = choices.datasets.slice();
+    evalFilterState[kind].levels = choices.levels.slice();
+    renderEvalFilterMenu(kind, "datasets", choices.datasets, choices.datasets.map(domainLabel));
+    renderEvalFilterMenu(kind, "levels", choices.levels, choices.levels);
+  });
+  evalFilterTaskId = shard ? taskId(shard) : "";
+}
+
+function ensureEvalFilters(shard) {
+  if (!shard) return;
+  if (evalFilterTaskId !== taskId(shard)) resetEvalFilters(shard);
+}
+
+function selectedEvalFilters(kind) {
+  return {
+    eval_datasets: evalFilterState[kind].datasets.slice(),
+    eval_levels: evalFilterState[kind].levels.slice()
+  };
+}
+
+function bindEvalFilterButton(buttonId, menuId) {
+  document.getElementById(buttonId).addEventListener("click", (event) => {
+    event.stopPropagation();
+    const menu = document.getElementById(menuId);
+    const hidden = menu.classList.contains("hidden");
+    closeEvalFilterMenus();
+    menu.classList.toggle("hidden", !hidden);
+  });
 }
 
 function fileMethodKey(file) {
@@ -1498,6 +1738,12 @@ function renderRemoteStatus() {
     return;
   }
   const status = displayStatus(shard);
+  const evalState = remoteEvalState(shard);
+  if (evalState === "pending" || evalState === "running") {
+    const model = String(shard.eval_model || (pendingRemoteEval && pendingRemoteEval.eval_model) || "").trim();
+    box.textContent = "正在为 " + taskId(shard) + " 远程评分" + (model ? "（" + model + "）" : "") + "\n" + (data.detail || evalStatusLabel(evalState));
+    return;
+  }
   if (status === "running") {
     const lines = owningProcesses(shard).map((proc) => proc.command);
     box.textContent = "远程正在运行：" + taskId(shard) + "\n" + (lines.join("\n") || data.detail || "有进程在运行");
@@ -1509,9 +1755,14 @@ function renderRemoteStatus() {
 async function refreshRemoteStatus() {
   const box = document.getElementById("remoteStatus");
   if (mode !== "machines" || !form.elements.machine_id.value) return {ok: false};
+  const machineId = form.elements.machine_id.value;
+  if (machineHasLiveRemoteEval(machineId)) {
+    remoteProbe = liveRemoteEvalProbe(machineId);
+    renderRemoteStatus();
+    return remoteProbe;
+  }
   box.textContent = "正在检查远程状态…";
   try {
-    const machineId = form.elements.machine_id.value;
     const response = await fetch("/api/status", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
@@ -1566,6 +1817,9 @@ async function refreshResults(options) {
   bundle = data.results || bundle;
   await loadTaskOutputs();
   renderAll();
+  if (selectedMachine && machineHasLiveRemoteEval(selectedMachine) && !remoteEvalTimer) {
+    remoteEvalTimer = setTimeout(watchRemoteEvals, 3000);
+  }
   if (!quiet) show("已刷新，分片 " + data.shard_count + " 个。");
   return true;
 }
@@ -1796,10 +2050,204 @@ async function watchLocalEvals() {
   }
 }
 
+function updateRemoteEvalHint() {
+  const hint = document.getElementById("remoteEvalHint");
+  hint.textContent = evalApiKeySet
+    ? "本机已保存 API_KEY，留空则沿用已保存值。可更换 EVAL_MODEL 后再次评分，旧裁判分数会保留。"
+    : "首次远程跑分请填写 BASE_URL 和 API_KEY（仅保存在本机 machines.local.json，不会提交到 git）。";
+  const keyInput = document.getElementById("remoteEvalApiKey");
+  keyInput.placeholder = evalApiKeySet ? "已保存（留空沿用）" : "输入 DeepSeek API Key";
+  if (defaultConfig.eval_base_url && !document.getElementById("remoteEvalBaseUrl").value) {
+    document.getElementById("remoteEvalBaseUrl").value = defaultConfig.eval_base_url;
+  }
+  if (defaultConfig.eval_model && !document.getElementById("remoteEvalModel").value) {
+    document.getElementById("remoteEvalModel").value = defaultConfig.eval_model;
+  }
+}
+
+function paintRemoteEvalStatus(shard) {
+  const status = document.getElementById("remoteEvalStatus");
+  if (!shard) {
+    status.textContent = "";
+    return;
+  }
+  const live = remoteEvalState(shard);
+  if (live === "pending" || live === "running") {
+    const model = String(shard.eval_model || (pendingRemoteEval && pendingRemoteEval.eval_model) || "").trim();
+    status.textContent = evalStatusLabel(live) + (model ? "：" + model : "");
+    return;
+  }
+  if (live === "failed") {
+    status.textContent = "评分失败" + (shard.eval_error ? "：" + shard.eval_error : "");
+    return;
+  }
+  if (live === "completed") {
+    status.textContent = "评分完成。可更换模型后再次评分，已有裁判分数会保留。";
+    return;
+  }
+  status.textContent = "";
+}
+
+function openRemoteEval(shard) {
+  if (!shard) return;
+  document.getElementById("localCursorBox").classList.add("hidden");
+  const box = document.getElementById("remoteEvalBox");
+  box.classList.toggle("hidden");
+  updateRemoteEvalHint();
+  paintRemoteEvalStatus(shard);
+  if (!box.classList.contains("hidden")) ensureEvalFilters(shard);
+}
+
+function machineHasLiveRemoteEval(machineId) {
+  if (pendingRemoteEval && pendingRemoteEval.machine_id === machineId) return true;
+  return tasksFor(machineId).some((shard) => {
+    const state = remoteEvalState(shard);
+    return state === "pending" || state === "running";
+  });
+}
+
+function liveRemoteEvalProbe(machineId) {
+  const live = tasksFor(machineId).find((shard) => {
+    const state = remoteEvalState(shard);
+    return state === "pending" || state === "running";
+  });
+  const jobId = live ? taskId(live) : ((pendingRemoteEval && pendingRemoteEval.job_id) || "");
+  const requestId = (live && live.eval_request_id) || (pendingRemoteEval && pendingRemoteEval.request_id) || jobId;
+  return {
+    ok: true,
+    running: true,
+    machine_id: machineId,
+    running_job_id: requestId,
+    running_job_ids: requestId ? [requestId] : [],
+    detail: jobId ? ("远程正在评分：" + jobId) : "远程正在评分",
+    processes: [],
+    live_files: [],
+    terminal: "1",
+    probe_skipped: true
+  };
+}
+
+function stopRemoteEvalPoll() {
+  if (remoteEvalTimer) {
+    clearTimeout(remoteEvalTimer);
+    remoteEvalTimer = null;
+  }
+}
+
+async function watchRemoteEvals() {
+  stopRemoteEvalPoll();
+  if (!selectedMachine || !machineHasLiveRemoteEval(selectedMachine)) {
+    if (pendingRemoteEval) {
+      const shard = tasksFor(pendingRemoteEval.machine_id).find((item) => taskId(item) === pendingRemoteEval.job_id);
+      const state = shard ? String(shard.eval_status || "") : "";
+      if (state === "completed" || state === "failed") pendingRemoteEval = null;
+    }
+    return;
+  }
+  try {
+    await refreshResults({quiet: true});
+    renderRemoteStatus();
+    if (pendingRemoteEval) {
+      const shard = tasksFor(pendingRemoteEval.machine_id).find((item) => taskId(item) === pendingRemoteEval.job_id);
+      const state = shard ? String(shard.eval_status || "") : "";
+      if (state === "completed" || state === "failed") pendingRemoteEval = null;
+    }
+  } catch (_err) {
+  }
+  if (selectedMachine && machineHasLiveRemoteEval(selectedMachine)) {
+    remoteEvalTimer = setTimeout(watchRemoteEvals, 3000);
+  }
+}
+
+async function startRemoteEval() {
+  if (!currentTaskShard) return;
+  const button = document.getElementById("remoteEvalStart");
+  const status = document.getElementById("remoteEvalStatus");
+  const payload = {
+    machine_id: currentTaskShard.machine_id || selectedMachine,
+    job_id: taskId(currentTaskShard),
+    eval_base_url: document.getElementById("remoteEvalBaseUrl").value.trim(),
+    eval_api_key: document.getElementById("remoteEvalApiKey").value.trim(),
+    eval_model: document.getElementById("remoteEvalModel").value.trim()
+  };
+  const filters = selectedEvalFilters("remote");
+  payload.eval_datasets = filters.eval_datasets;
+  payload.eval_levels = filters.eval_levels;
+  if (!payload.eval_datasets.length || !payload.eval_levels.length) {
+    status.textContent = "开始评分前请至少选择一个已存在的数据集和一个层级。";
+    return;
+  }
+  if (!payload.eval_base_url) {
+    status.textContent = "开启评分前请填写 BASE_URL。";
+    return;
+  }
+  if (!payload.eval_api_key && !evalApiKeySet) {
+    status.textContent = "首次开启评分请填写 API_KEY（仅保存在本机，不会写入仓库）。";
+    return;
+  }
+  button.disabled = true;
+  let terminate = false;
+  try {
+    while (true) {
+      if (terminate) payload.terminate = true;
+      status.textContent = terminate ? "正在终止当前任务并下发评分…" : "正在下发原任务评分…";
+      const response = await fetch("/api/eval-inplace", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (data.needs_confirm && !terminate) {
+        const detail = data.detail || "远程仍有任务在运行";
+        const accepted = window.confirm("远程仍有任务在运行：\n" + detail + "\n\n是否终止当前任务再下发评分？");
+        if (!accepted) {
+          status.textContent = "已取消下发，远程任务继续运行。";
+          return;
+        }
+        terminate = true;
+        continue;
+      }
+      if (!response.ok || !data.ok) {
+        status.textContent = data.error || ("下发失败：" + response.status);
+        return;
+      }
+      if (payload.eval_base_url) defaultConfig.eval_base_url = payload.eval_base_url;
+      if (payload.eval_model) defaultConfig.eval_model = payload.eval_model;
+      if (payload.eval_api_key) {
+        evalApiKeySet = true;
+        defaultConfig.eval_api_key_set = true;
+        document.getElementById("remoteEvalApiKey").value = "";
+        updateRemoteEvalHint();
+      }
+      pendingRemoteEval = {
+        machine_id: payload.machine_id,
+        job_id: payload.job_id,
+        eval_model: (data.job && data.job.eval_model) || payload.eval_model,
+        request_id: data.job && data.job.request_id
+      };
+      const wake = data.wake || {};
+      status.textContent = "评分已下发，结果会写回本页。" + (wake.ok ? "" : (" 唤醒失败：" + (wake.error || "未知原因")));
+      fillTask(currentTaskShard);
+      renderMachineList();
+      watchRemoteEvals();
+      return;
+    }
+  } catch (err) {
+    status.textContent = "没有开始评分：" + err;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function startLocalCursorEval() {
   if (!currentTaskShard) return;
   const typed = document.getElementById("cursorApiKey").value.trim();
   const button = document.getElementById("localCursorStart");
+  const filters = selectedEvalFilters("local");
+  if (!filters.eval_datasets.length || !filters.eval_levels.length) {
+    document.getElementById("localCursorStatus").textContent = "开始评分前请至少选择一个已存在的数据集和一个层级。";
+    return;
+  }
   button.disabled = true;
   stopLocalEvalPoll();
   document.getElementById("localCursorStatus").textContent = "正在启动本地评分…";
@@ -1811,7 +2259,9 @@ async function startLocalCursorEval() {
         machine_id: currentTaskShard.machine_id || selectedMachine,
         job_id: taskId(currentTaskShard),
         model: document.getElementById("cursorModel").value || "composer-2.5",
-        cursor_api_key: typed
+        cursor_api_key: typed,
+        eval_datasets: selectedEvalFilters("local").eval_datasets,
+        eval_levels: selectedEvalFilters("local").eval_levels
       })
     });
     const data = await response.json();
@@ -1838,13 +2288,23 @@ form.elements.command.addEventListener("change", () => {
   loadHparamFiles();
 });
 form.elements.model.addEventListener("change", loadHparamFiles);
-document.getElementById("evalOnlyBtn").addEventListener("click", () => openEvalOnly(currentTaskShard));
+document.getElementById("evalOnlyBtn").addEventListener("click", () => openRemoteEval(currentTaskShard));
+document.getElementById("remoteEvalStart").addEventListener("click", startRemoteEval);
 document.getElementById("localCursorBtn").addEventListener("click", () => {
+  document.getElementById("remoteEvalBox").classList.add("hidden");
   const box = document.getElementById("localCursorBox");
   box.classList.toggle("hidden");
-  if (!box.classList.contains("hidden")) loadCursorModels();
+  if (!box.classList.contains("hidden")) {
+    ensureEvalFilters(currentTaskShard);
+    loadCursorModels();
+  }
 });
 document.getElementById("localCursorStart").addEventListener("click", startLocalCursorEval);
+bindEvalFilterButton("remoteEvalDatasetBtn", "remoteEvalDatasetMenu");
+bindEvalFilterButton("remoteEvalLevelBtn", "remoteEvalLevelMenu");
+bindEvalFilterButton("localEvalDatasetBtn", "localEvalDatasetMenu");
+bindEvalFilterButton("localEvalLevelBtn", "localEvalLevelMenu");
+document.addEventListener("click", () => closeEvalFilterMenus());
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1990,6 +2450,7 @@ async function startDashboard() {
     await refreshResults({quiet: true});
     refreshRemoteStatus();
     watchLocalEvals();
+    watchRemoteEvals();
   } catch (err) {
     show("打开页面时没能抓取结果分支：" + err);
   }

@@ -8,6 +8,7 @@
 #       GATESTEER_EVALUATE:          false（默认，不评分）/ true（只对测试集文本启用 LLM 裁判评分，不评验证集；需已配置 API_KEY 与 BASE_URL）
 #       GATESTEER_EVAL_DIRS:         可选，已完成任务单独评分时传入的实际目录列表（以 : 分隔，相对仓库根目录），
 #                                    传入后直接对这些真实目录评分，不再按本脚本固定路径拼接。
+#       GATESTEER_EVAL_LEVELS:       可选，只评这些概览层级，例如 L1 或 L1,L3。未设置时评全部层级。
 #   - 单独评分只读测试集目录，不使用方法、层、数据集、倍率或 yaml。
 cd "$(dirname "$0")"
 repo_root="$(cd .. && pwd)"
@@ -109,7 +110,7 @@ eval_dir_outputs() {
     if [ -f "${out_dir}/all_generation_results.json" ] \
         || [ -f "${out_dir}/all_generation_results_generation.json" ] \
         || [ -f "${out_dir}/all_generation_results_test.json" ]; then
-        echo "[run_steer_eval_prompt] eval test: ${out_dir} (model=${eval_model})"
+        echo "[run_steer_eval_prompt] eval test: ${out_dir} (model=${eval_model} levels=${GATESTEER_EVAL_LEVELS:-all})"
         "${python_bin}" -c \
             'import sys; from steer.utils.steer_eval_utils import evaluate_steer_eval, evaluate_steer_eval_parallel, eval_parallel_enabled; fn = evaluate_steer_eval_parallel if eval_parallel_enabled() else evaluate_steer_eval; fn(sys.argv[1], sys.argv[2], suffix=sys.argv[3])' \
             "${eval_model}" "${out_dir}" "" || return $?

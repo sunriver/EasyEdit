@@ -10,6 +10,7 @@ import os
 import re
 import shlex
 import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -45,6 +46,11 @@ PROCESS_NEEDLES = (
     "steer_eval.sh",
     "steer_eval.py",
 )
+DEFAULT_TERMINAL = "1"
+BACKUP_ROOT = SCRIPT_DIR / "result_backups"
+WAKE_BUSY_SECONDS = 45
+TERMINAL_LOCK = threading.Lock()
+RECENT_WAKE = {}
 
 
 def load_machines():
@@ -145,17 +151,21 @@ def wake_machine(machine_id, job_id, extra_env=None):
     safe_env = _sanitize_extra_env(extra_env)
     secrets = [config["token"], safe_env.get("API_KEY", "")]
     try:
-        return _wake(
-            config["base"],
-            config["token"],
-            config["repo_path"],
-            machine_id,
-            config["terminal"],
-            config["conda_sh"],
-            config["conda_env"],
-            job_id,
-            extra_env=safe_env,
-        )
+        with TERMINAL_LOCK:
+            result = _wake(
+                config["base"],
+                config["token"],
+                config["repo_path"],
+                machine_id,
+                config["terminal"],
+                config["conda_sh"],
+                config["conda_env"],
+                job_id,
+                extra_env=safe_env,
+            )
+        if result.get("ok"):
+            RECENT_WAKE[machine_id] = {"at": time.time(), "job_id": job_id}
+        return result
     except Exception as exc:
         return {"ok": False, "error": _redact(str(exc), secrets)}
 
@@ -185,7 +195,17 @@ def summarize_generations(machine_id):
         payload["files"] = []
         return payload
     try:
-        return _summarize(config, machine_id)
+        with TERMINAL_LOCK:
+            busy = _busy_snapshot(machine_id)
+            if busy:
+                return {
+                    "ok": False,
+                    "machine_id": machine_id,
+                    "files": [],
+                    "error": "远程任务仍在运行，未读取生成结果",
+                    "terminal": config["terminal"],
+                }
+            return _summarize(config, machine_id)
     except Exception as exc:
         return {
             "ok": False,
@@ -200,7 +220,11 @@ def probe_machine(machine_id):
     if error:
         return error
     try:
-        return _probe(config, stop=False)
+        with TERMINAL_LOCK:
+            busy = _busy_snapshot(machine_id)
+            if busy:
+                return _busy_probe_result(machine_id, busy, config["terminal"])
+            return _probe(config, stop=False)
     except Exception as exc:
         return {"ok": False, "error": _redact(str(exc), config["token"])}
 
@@ -210,29 +234,33 @@ def stop_machine(machine_id):
     if error:
         return error
     try:
-        return _probe(config, stop=True)
+        with TERMINAL_LOCK:
+            result = _probe(config, stop=True)
+        if result.get("ok") and not result.get("running"):
+            RECENT_WAKE.pop(machine_id, None)
+        return result
     except Exception as exc:
         return {"ok": False, "error": _redact(str(exc), config["token"])}
 
 
 def choose_terminal_name(names, preferred=""):
-    ordered = sorted((str(name) for name in names if str(name)), key=_terminal_sort_key)
-    if preferred:
+    preferred = DEFAULT_TERMINAL
+    listed = [str(name) for name in names if str(name)]
+    if preferred in listed or not listed:
         return preferred
-    if ordered:
-        return ordered[0]
-    return ""
+    return preferred
 
 
-def choose_probe_terminal_name(names, wake_preferred=""):
-    ordered = sorted((str(name) for name in names if str(name)), key=_terminal_sort_key)
-    if len(ordered) < 2:
-        return ""
-    wake_name = choose_terminal_name(ordered, wake_preferred)
-    for name in ordered:
-        if name != wake_name:
-            return name
-    return ""
+def _job_terminal_name(opener, base, token, xsrf, names, preferred=""):
+    listed = [str(item) for item in names if str(item)]
+    if DEFAULT_TERMINAL in listed:
+        return DEFAULT_TERMINAL
+    if listed:
+        raise RuntimeError("Jupyter 没有终端 1，未改用其他终端")
+    created = _create_terminal(opener, base, token, xsrf)
+    if created != DEFAULT_TERMINAL:
+        raise RuntimeError("新建终端不是 1，未改用其他终端")
+    return DEFAULT_TERMINAL
 
 
 def _terminal_sort_key(name):
@@ -256,8 +284,8 @@ def _prepare(machine_id):
         return None, {"ok": False, "error": "jupyter_base 必须是 http 或 https 地址"}
     if not MACHINE_ID_RE.match(str(machine_id)) or not REPO_PATH_RE.match(repo_path):
         return None, {"ok": False, "error": "机器编号或仓库路径包含不安全字符，未连接 Jupyter"}
-    terminal = str(config.get("terminal") or "").strip()
-    if terminal and not MACHINE_ID_RE.match(terminal):
+    terminal = DEFAULT_TERMINAL
+    if not MACHINE_ID_RE.match(terminal):
         return None, {"ok": False, "error": "终端名称包含不安全字符，未连接 Jupyter"}
     conda_sh = str(config.get("conda_sh") or "").strip()
     conda_env = str(config.get("conda_env") or "").strip()
@@ -279,9 +307,7 @@ def _prepare(machine_id):
 
 def _wake(base, token, repo_path, machine_id, terminal="", conda_sh="", conda_env="", job_id="", extra_env=None):
     opener, jar, xsrf, names = _jupyter_session(base, token)
-    name = choose_terminal_name(names, terminal) if names else ""
-    if not name:
-        name = _create_terminal(opener, base, token, xsrf)
+    name = _job_terminal_name(opener, base, token, xsrf, names, DEFAULT_TERMINAL)
     safe_env = _sanitize_extra_env(extra_env)
     secrets = [token, safe_env.get("API_KEY", "")]
     output = _send_terminal_command(
@@ -293,7 +319,7 @@ def _wake(base, token, repo_path, machine_id, terminal="", conda_sh="", conda_en
         _agent_command(repo_path, machine_id, conda_sh, conda_env, job_id, extra_env=safe_env),
     )
     redacted_output = _redact(output, secrets)
-    compact = " ".join(redacted_output.split())
+    compact = _redact(" ".join(redacted_output.split()), secrets)
     if compact:
         print("[wake] " + compact[-500:], flush=True)
     if "agent-already-running" in redacted_output:
@@ -309,7 +335,7 @@ def _wake(base, token, repo_path, machine_id, terminal="", conda_sh="", conda_en
 
 def _probe(config, stop):
     opener, jar, xsrf, names = _jupyter_session(config["base"], config["token"])
-    name = _probe_terminal_name(opener, config["base"], config["token"], xsrf, names, config["terminal"])
+    name = _job_terminal_name(opener, config["base"], config["token"], xsrf, names, config["terminal"])
     nonce = os.urandom(6).hex()
     command = _stop_command(nonce) if stop else _status_command(nonce)
     output = _send_terminal_command(
@@ -322,6 +348,7 @@ def _probe(config, stop):
         until="gatesteer-end-" + nonce,
         read_seconds=STOP_READ_SECONDS if stop else ANALYSIS_READ_SECONDS,
         columns=400 if stop else 2000,
+        interrupt=stop,
     )
     compact = " ".join(output.split())
     label = "stop" if stop else "probe"
@@ -371,24 +398,69 @@ def _create_terminal(opener, base, token, xsrf):
     return name
 
 
-def _probe_terminal_name(opener, base, token, xsrf, names, wake_terminal):
-    name = choose_probe_terminal_name(names, wake_terminal)
-    if name:
-        return name
-    created = _create_terminal(opener, base, token, xsrf)
-    ordered = [str(item) for item in names if str(item)] + [created]
-    wake_name = choose_terminal_name(ordered, wake_terminal)
-    if created != wake_name:
-        time.sleep(0.8)
-        return created
-    extra = _create_terminal(opener, base, token, xsrf)
-    time.sleep(0.8)
-    return extra
+def _iter_machine_shards(machine_id):
+    root = BACKUP_ROOT / machine_id
+    if not root.is_dir():
+        return
+    for path in root.rglob("*.json"):
+        if path.name == "_state.json" or "task_outputs" in path.parts:
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+        if isinstance(data, dict) and (data.get("instance_id") or data.get("status") or data.get("eval_status")):
+            yield data
+
+
+def _busy_snapshot(machine_id):
+    busy = []
+    for shard in _iter_machine_shards(machine_id):
+        status = str(shard.get("status") or "")
+        eval_status = str(shard.get("eval_status") or "")
+        if status == "running" or eval_status in ("pending", "running"):
+            busy.append(shard)
+    if busy:
+        return busy
+    recent = RECENT_WAKE.get(machine_id) or {}
+    started = float(recent.get("at") or 0)
+    if started and (time.time() - started) < WAKE_BUSY_SECONDS:
+        return [{
+            "instance_id": str(recent.get("job_id") or ""),
+            "eval_request_id": str(recent.get("job_id") or ""),
+            "status": "running",
+            "eval_status": "running",
+        }]
+    return []
+
+
+def _busy_probe_result(machine_id, busy, terminal):
+    job_ids = []
+    details = []
+    for shard in busy:
+        ident = str(shard.get("eval_request_id") or shard.get("instance_id") or "").strip()
+        if ident and ident not in job_ids:
+            job_ids.append(ident)
+        if str(shard.get("eval_status") or "") in ("pending", "running"):
+            details.append("远程正在评分：%s" % (shard.get("instance_id") or ident or machine_id))
+        else:
+            details.append("远程正在运行：%s" % (shard.get("instance_id") or ident or machine_id))
+    return {
+        "ok": True,
+        "running": True,
+        "running_job_id": job_ids[0] if job_ids else "",
+        "running_job_ids": job_ids,
+        "detail": "\n".join(details) or "远程任务仍在运行",
+        "processes": [],
+        "live_files": [],
+        "terminal": terminal or DEFAULT_TERMINAL,
+        "probe_skipped": True,
+    }
 
 
 def _summarize(config, machine_id):
     opener, jar, xsrf, names = _jupyter_session(config["base"], config["token"])
-    name = _probe_terminal_name(opener, config["base"], config["token"], xsrf, names, config["terminal"])
+    name = _job_terminal_name(opener, config["base"], config["token"], xsrf, names, config["terminal"])
     nonce = os.urandom(6).hex()
     output = _send_terminal_command(
         config["base"],
@@ -872,7 +944,7 @@ def _cookie_header(jar):
     return "; ".join(parts)
 
 
-def _send_terminal_command(base, token, name, xsrf, jar, command, until=None, read_seconds=None, columns=80):
+def _send_terminal_command(base, token, name, xsrf, jar, command, until=None, read_seconds=None, columns=80, interrupt=False):
     parsed = urllib.parse.urlparse(base)
     if parsed.scheme not in ("http", "https"):
         raise RuntimeError("jupyter_base 必须是 http 或 https 地址")
@@ -892,6 +964,9 @@ def _send_terminal_command(base, token, name, xsrf, jar, command, until=None, re
     try:
         _upgrade(sock, parsed.hostname, port, path, headers)
         _send_text(sock, json.dumps(["set_size", 24, columns]))
+        if interrupt:
+            _send_text(sock, json.dumps(["stdin", "\x03"]))
+            time.sleep(0.8)
         _send_text(sock, json.dumps(["stdin", command]))
         sock.settimeout(2)
         output = []
@@ -1072,11 +1147,13 @@ def _send_control(sock, opcode, payload):
 
 
 def _redact(text, token):
-    if isinstance(token, (list, tuple, set)):
-        for secret in token:
-            if secret:
-                text = text.replace(str(secret), "***")
-        return text
-    if token:
-        text = text.replace(str(token), "***")
-    return text
+    secrets = token if isinstance(token, (list, tuple, set)) else [token]
+    for secret in secrets:
+        if secret:
+            text = text.replace(str(secret), "***")
+    return re.sub(
+        r"API_KEY=.*?(?=\s+BASE_URL=|\s+EVAL_MODEL=|\s+&&|$)",
+        "API_KEY=***",
+        text,
+        flags=re.S,
+    )

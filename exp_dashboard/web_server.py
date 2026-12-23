@@ -38,9 +38,19 @@ from jupyter_wake import (
 )
 import local_cursor_eval
 JOBS_DIR = SCRIPT_DIR / "data" / "jobs" / "pending"
+EVAL_PENDING_DIR = SCRIPT_DIR / "data" / "jobs" / "eval_pending"
 JOB_CONFIG_ROOT = SCRIPT_DIR / "data" / "jobs" / "configs"
+TEST_GENERATION_NAMES = (
+    "all_generation_results.json",
+    "all_generation_results_generation.json",
+    "all_generation_results_test.json",
+)
 HPARAM_ROOT = REPO_ROOT / "hparams" / "Steer" / "experiment_hparams" / "steer_eval"
 HPARAM_METHODS = ("vanilla", "prompt", "caa", "reps", "gate_steer")
+EVAL_DATASETS = ("language_features", "personality", "sentiment")
+EVAL_LEVELS = ("L1", "L2", "L3")
+EVAL_DATASET_RE = re.compile(r"SteerEval/(language_features|personality|sentiment)(?:/|$)")
+EVAL_LEVEL_RE = re.compile(r"^L([123])", re.IGNORECASE)
 MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 BACKUP_ROOT = SCRIPT_DIR / "result_backups"
 SHARD_PREFIX = "exp_dashboard/data/shards/"
@@ -264,6 +274,260 @@ def trust_region_command(payload):
         "stage": "stage0",
         "task_key": "stage0__trust_region_2b",
     }
+
+
+def backup_job_root(machine_id, job_id):
+    return BACKUP_ROOT / machine_id / "task_outputs" / job_id
+
+
+def eval_dirs_for_backup_job(machine_id, job_id):
+    root = backup_job_root(machine_id, job_id)
+    found = []
+    seen = set()
+    if not root.is_dir():
+        return found
+    for path in sorted(root.rglob("*.json")):
+        if ".ipynb_checkpoints" in path.parts or path.name not in TEST_GENERATION_NAMES:
+            continue
+        relative = path.parent.relative_to(root).as_posix()
+        if not relative or relative in seen:
+            continue
+        seen.add(relative)
+        found.append(relative)
+    return found
+
+
+def dataset_from_eval_path(path):
+    match = EVAL_DATASET_RE.search(str(path or "").replace("\\", "/"))
+    return match.group(1) if match else ""
+
+
+def concept_eval_level(concept_id):
+    match = EVAL_LEVEL_RE.match(str(concept_id or ""))
+    return ("L" + match.group(1)) if match else ""
+
+
+def existing_eval_choices(machine_id, job_id):
+    root = backup_job_root(machine_id, job_id)
+    datasets = []
+    levels_by_dataset = {key: [] for key in EVAL_DATASETS}
+    if not root.is_dir():
+        return {"datasets": [], "levels": [], "levels_by_dataset": levels_by_dataset}
+    for path in sorted(root.rglob("*.json")):
+        if ".ipynb_checkpoints" in path.parts or path.name not in TEST_GENERATION_NAMES:
+            continue
+        relative = path.relative_to(root).as_posix()
+        dataset = dataset_from_eval_path(relative)
+        if dataset not in EVAL_DATASETS:
+            continue
+        concepts, _error = concept_ids(path, "test")
+        found_levels = []
+        for concept in concepts:
+            if not concept.get("generated"):
+                continue
+            level = concept_eval_level(concept.get("concept_id"))
+            if level and level not in found_levels:
+                found_levels.append(level)
+        if not found_levels:
+            continue
+        if dataset not in datasets:
+            datasets.append(dataset)
+        for level in found_levels:
+            if level not in levels_by_dataset[dataset]:
+                levels_by_dataset[dataset].append(level)
+    datasets = [key for key in EVAL_DATASETS if key in datasets]
+    for key in EVAL_DATASETS:
+        levels_by_dataset[key] = [level for level in EVAL_LEVELS if level in levels_by_dataset[key]]
+    levels = []
+    for dataset in datasets:
+        for level in levels_by_dataset[dataset]:
+            if level not in levels:
+                levels.append(level)
+    return {
+        "datasets": datasets,
+        "levels": [level for level in EVAL_LEVELS if level in levels],
+        "levels_by_dataset": levels_by_dataset,
+    }
+
+
+def _clean_eval_tokens(raw, allowed, label):
+    if raw is None:
+        return list(allowed)
+    if isinstance(raw, str):
+        raw = [part for part in re.split(r"[,:\s]+", raw) if part]
+    if not isinstance(raw, (list, tuple)):
+        raise JobNotPublished(400, {"ok": False, "error": "%s格式必须是数组，未下发" % label})
+    cleaned = []
+    for item in raw:
+        token = str(item or "").strip()
+        if label == "层级":
+            token = token.upper()
+        if not token:
+            continue
+        if token not in allowed:
+            raise JobNotPublished(400, {"ok": False, "error": "%s不在当前任务已有范围内：%s" % (label, token)})
+        if token not in cleaned:
+            cleaned.append(token)
+    if not cleaned:
+        raise JobNotPublished(400, {"ok": False, "error": "请至少选择一个已存在的%s，未下发" % label})
+    return cleaned
+
+
+def resolve_eval_selection(machine_id, job_id, payload):
+    choices = existing_eval_choices(machine_id, job_id)
+    if not choices["datasets"] or not choices["levels"]:
+        raise JobNotPublished(400, {"ok": False, "error": "原任务没有已归档的测试集生成文件，未下发"})
+    datasets = _clean_eval_tokens(payload.get("eval_datasets"), choices["datasets"], "数据集")
+    allowed_levels = []
+    for dataset in datasets:
+        for level in choices["levels_by_dataset"].get(dataset) or []:
+            if level not in allowed_levels:
+                allowed_levels.append(level)
+    allowed_levels = [level for level in EVAL_LEVELS if level in allowed_levels]
+    levels = _clean_eval_tokens(payload.get("eval_levels"), allowed_levels, "层级")
+    return datasets, levels
+
+
+def filter_eval_dirs_by_datasets(eval_dirs, datasets):
+    selected = set(datasets or [])
+    return [path for path in eval_dirs if dataset_from_eval_path(path) in selected]
+
+
+def shard_for_job(machine_id, job_id):
+    bundle = load_results()
+    for shard in bundle.get("shards") or []:
+        if str(shard.get("machine_id") or "") != machine_id:
+            continue
+        ident = str(shard.get("instance_id") or shard.get("task_key") or "")
+        if ident == job_id:
+            return shard
+    return None
+
+
+def origin_agent_supports_inplace_eval():
+    fetched = run_git(["fetch", "origin", "main"], check=False)
+    if fetched.returncode != 0:
+        raise JobNotPublished(502, {
+            "ok": False,
+            "error": "无法确认 origin/main 上的 agent.py，未下发",
+        })
+    shown = run_git(["show", "origin/main:exp_dashboard/agent.py"], check=False)
+    utils = run_git(["show", "origin/main:steer/utils/steer_eval_utils.py"], check=False)
+    return (
+        shown.returncode == 0
+        and "eval_inplace" in shown.stdout
+        and "GATESTEER_EVAL_LEVELS" in shown.stdout
+        and utils.returncode == 0
+        and "GATESTEER_EVAL_LEVELS" in utils.stdout
+    )
+
+
+def publish_inplace_eval(payload):
+    machine_id = str(payload.get("machine_id") or "").strip()
+    job_id = str(payload.get("job_id") or "").strip()
+    if not MACHINE_ID_RE.match(machine_id):
+        raise JobNotPublished(400, {"ok": False, "error": "机器编号不合法，未下发"})
+    if not JOB_ID_RE.match(job_id):
+        raise JobNotPublished(400, {"ok": False, "error": "原任务编号不合法，未下发"})
+    refresh_results()
+    shard = shard_for_job(machine_id, job_id)
+    if shard is None:
+        raise JobNotPublished(400, {"ok": False, "error": "找不到原任务结果，未下发"})
+    if str(shard.get("status") or "") != "completed":
+        raise JobNotPublished(400, {"ok": False, "error": "只能给已完成的原任务远程跑分，未下发"})
+    eval_dirs = eval_dirs_for_backup_job(machine_id, job_id)
+    if not eval_dirs:
+        raise JobNotPublished(400, {"ok": False, "error": "原任务没有已归档的测试集生成文件，未下发"})
+    eval_datasets, eval_levels = resolve_eval_selection(machine_id, job_id, payload)
+    eval_dirs = filter_eval_dirs_by_datasets(eval_dirs, eval_datasets)
+    if not eval_dirs:
+        raise JobNotPublished(400, {"ok": False, "error": "所选数据集没有已归档的测试集生成文件，未下发"})
+    if not origin_agent_supports_inplace_eval():
+        raise JobNotPublished(409, {
+            "ok": False,
+            "error": "origin/main 上的评分代码还不支持按数据集和层级筛选，未下发",
+        })
+    command = str(shard.get("command") or "").strip()
+    method = method_from_command(command) or str(shard.get("method") or "").strip()
+    if method not in HPARAM_METHODS:
+        raise JobNotPublished(400, {"ok": False, "error": "原任务命令不能用于远程跑分，未下发"})
+    eval_env = save_eval_env({
+        "API_KEY": payload.get("eval_api_key"),
+        "BASE_URL": payload.get("eval_base_url"),
+        "EVAL_MODEL": payload.get("eval_model"),
+    })
+    if not eval_env.get("BASE_URL") or not eval_env.get("API_KEY"):
+        raise JobNotPublished(400, {
+            "ok": False,
+            "error": "需要本机已保存的 BASE_URL 和 API_KEY（不会写入仓库），未下发",
+        })
+    status = probe_machine(machine_id)
+    if not status.get("ok"):
+        raise JobNotPublished(409, {
+            "ok": False,
+            "error": status.get("error") or "探测远程状态失败，未下发",
+            "status": status,
+        })
+    if status.get("running") and not payload.get("terminate"):
+        raise JobNotPublished(409, {
+            "ok": False,
+            "needs_confirm": True,
+            "running": True,
+            "error": "远程任务仍在运行，未下发",
+            "detail": status.get("detail") or "远程仍有任务在运行",
+            "processes": status.get("processes") or [],
+            "status": status,
+        })
+    if status.get("running"):
+        stopped = stop_machine(machine_id)
+        if not stopped.get("ok") or stopped.get("running"):
+            raise JobNotPublished(409, {
+                "ok": False,
+                "error": stopped.get("error") or "终止当前任务失败，未下发",
+                "status": stopped,
+            })
+    request_id = new_job_id(machine_id, "eval")
+    request = {
+        "kind": "eval_inplace",
+        "machine_id": machine_id,
+        "job_id": job_id,
+        "request_id": request_id,
+        "command": command if command else ("cd examples && ./run_steer_eval_%s.sh" % method),
+        "model": shard.get("model") or "",
+        "layer": shard.get("layer"),
+        "dataset": shard.get("domain") or shard.get("dataset") or "",
+        "method": method,
+        "multiplier": shard.get("multiplier"),
+        "stage": shard.get("stage") or "ping",
+        "task_key": shard.get("task_key") or "ping",
+        "generate_response": "false",
+        "evaluate": "true",
+        "target_job_id": job_id,
+        "eval_dirs": eval_dirs,
+        "eval_datasets": eval_datasets,
+        "eval_levels": eval_levels,
+        "eval_model": eval_env.get("EVAL_MODEL") or "deepseek-flash",
+        "eval_base_url": eval_env["BASE_URL"],
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    EVAL_PENDING_DIR.mkdir(parents=True, exist_ok=True)
+    path = EVAL_PENDING_DIR / ("%s.json" % request_id)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(request, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    relative = path.relative_to(REPO_ROOT).as_posix()
+    run_git(["add", "--", relative])
+    run_git(["commit", "-m", "eval(%s): %s %s" % (machine_id, job_id, request_id), "--", relative])
+    last_error = ""
+    for _attempt in range(3):
+        pushed = run_git(["push", "origin", "HEAD:main"], check=False)
+        if pushed.returncode == 0:
+            wake = wake_machine(machine_id, request_id, extra_env=eval_env)
+            return request, wake
+        last_error = pushed.stdout.strip()
+        run_git(["pull", "--rebase", "--autostash", "origin", "main"])
+    raise RuntimeError(last_error or "failed to push eval request to main")
 
 
 def publish_job(payload):
@@ -1017,6 +1281,14 @@ def start_local_eval(payload):
         raise JobNotPublished(400, {"ok": False, "error": "任务编号不合法"})
     if not CURSOR_MODEL_RE.match(model):
         raise JobNotPublished(400, {"ok": False, "error": "模型编号不合法"})
+    source_job = target_job_for(machine_id, job_id)
+    files, owner = local_cursor_eval.resolve_test_generation_files(machine_id, job_id, source_job)
+    if not files:
+        raise JobNotPublished(400, {"ok": False, "error": "这个任务没有测试集生成文件，未开始评分"})
+    eval_datasets, eval_levels = resolve_eval_selection(machine_id, owner, payload)
+    files = [path for path in files if dataset_from_eval_path(path.as_posix()) in set(eval_datasets)]
+    if not files:
+        raise JobNotPublished(400, {"ok": False, "error": "所选数据集没有测试集生成文件，未开始评分"})
     supplied_key = str(payload.get("cursor_api_key") or "").strip()
     if supplied_key:
         save_cursor_api_key(supplied_key)
@@ -1026,10 +1298,6 @@ def start_local_eval(payload):
         raise JobNotPublished(400, {"ok": False, "error": cli_status.get("error") or "本机没有 cursor-agent"})
     if not api_key and not cli_status.get("logged_in"):
         raise JobNotPublished(400, {"ok": False, "error": "请先在终端运行 cursor-agent login"})
-    source_job = target_job_for(machine_id, job_id)
-    files, owner = local_cursor_eval.resolve_test_generation_files(machine_id, job_id, source_job)
-    if not files:
-        raise JobNotPublished(400, {"ok": False, "error": "这个任务没有测试集生成文件，未开始评分"})
     with LOCAL_EVALS_LOCK:
         current = LOCAL_EVALS.get(job_id) or {}
         if current.get("status") == "running":
@@ -1056,6 +1324,8 @@ def start_local_eval(payload):
     env["CURSOR_EVAL_JOB"] = job_id
     env["CURSOR_EVAL_MODEL"] = model
     env["CURSOR_EVAL_PUBLISH"] = "1"
+    env["CURSOR_EVAL_DATASETS"] = ",".join(eval_datasets)
+    env["CURSOR_EVAL_LEVELS"] = ",".join(eval_levels)
     for key in ("CURSOR_EVAL_CONCEPT", "CURSOR_EVAL_MAX_CONCEPTS", "CURSOR_EVAL_FILE"):
         env.pop(key, None)
     if owner != job_id:
@@ -1175,6 +1445,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/jobs":
                 job, wake = publish_job(body)
                 self._json(200, {"ok": True, "job": job, "wake": wake})
+            elif path == "/api/eval-inplace":
+                request, wake = publish_inplace_eval(body)
+                self._json(200, {"ok": True, "job": request, "wake": wake})
             elif path == "/api/results/refresh":
                 count = refresh_results()
                 self._json(200, {"ok": True, "shard_count": count, "results": load_results()})

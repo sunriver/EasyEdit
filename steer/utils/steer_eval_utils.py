@@ -146,7 +146,8 @@ def evaluate_steer_eval( model , save_path, suffix='', generation_file=None):
     generation_file_path = resolve_generation_file(save_path, suffix=suffix, generation_file=generation_file)
     print(f"Loading all generation results from file {generation_file_path}...")
     with open(generation_file_path, "r", encoding="utf-8") as f:
-        all_generation_results = json.load(f)
+        loaded_generation_results = json.load(f)
+    all_generation_results = filter_generation_results(loaded_generation_results)
 
     print("Evaluating all generation results...")
     all_evaluation_results = []
@@ -205,35 +206,19 @@ def evaluate_steer_eval( model , save_path, suffix='', generation_file=None):
             f'steer_eval_concept_{concept_id}': detial_result
         })
         print(f"Evaluated concept {concept_id}: {concept_name}")
-    
-    
-    evaluation_save_results={
-        'MODEL': model,
-        'BASE_URL': os.environ.get('BASE_URL') or '',
-        'all_average_scores': all_average_scores/len(all_generation_results),
-        'all_average_scores_list': all_average_scores_list,
-        'all_average_concept_scores': all_average_concept_scores/len(all_generation_results),
-        'all_average_concept_scores_list': all_average_concept_scores_list,
-        'all_average_instruction_scores': all_average_instruction_scores/len(all_generation_results),
-        'all_average_instruction_scores_list': all_average_instruction_scores_list,
-        'all_average_fluency_scores': all_average_fluency_scores/len(all_generation_results),
-        'all_average_fluency_scores_list': all_average_fluency_scores_list,
-        'all_evaluation_results': all_evaluation_results
-    }
 
-    if suffix:
-        evaluation_file_path = f"{eval_args['save_path']}/all_evaluation_results_{model}_{suffix}.json"
-        detial_file_path = f"{eval_args['save_path']}/all_evaluation_results_detial_{model}_{suffix}.json"
-    else:
-        evaluation_file_path = f"{eval_args['save_path']}/all_evaluation_results_{model}.json"
-        detial_file_path = f"{eval_args['save_path']}/all_evaluation_results_detial_{model}.json"
+    merged_scores, merged_details = merge_evaluation_outputs(
+        save_path, model, suffix, loaded_generation_results, all_evaluation_results, all_evaluation_results_detial
+    )
+    evaluation_save_results = summarize_evaluation_results(model, merged_scores)
+    evaluation_file_path, detial_file_path = _eval_file_paths(eval_args['save_path'], model, suffix)
         
     os.makedirs(os.path.dirname(evaluation_file_path), exist_ok=True)
     os.makedirs(os.path.dirname(detial_file_path), exist_ok=True)
     with open(evaluation_file_path, "w", encoding="utf-8") as f: 
         json.dump(evaluation_save_results, f,  indent=2, ensure_ascii=False)
     with open(detial_file_path, "w", encoding="utf-8") as f: 
-        json.dump(all_evaluation_results_detial, f,  indent=2, ensure_ascii=False)
+        json.dump(merged_details, f,  indent=2, ensure_ascii=False)
 
     
     print(f"All evaluation results saved to files: {evaluation_file_path}")
@@ -248,6 +233,133 @@ def concept_level(concept_id):
     return ("L" + match.group(1)) if match else "其他"
 
 
+def selected_eval_levels():
+    raw = os.environ.get("GATESTEER_EVAL_LEVELS", "").strip()
+    if not raw:
+        return None
+    levels = []
+    for part in re.split(r"[,:\s]+", raw):
+        token = part.strip().upper()
+        if token in LEVEL_ORDER and token not in levels:
+            levels.append(token)
+    return levels
+
+
+def filter_generation_results(all_generation_results):
+    levels = selected_eval_levels()
+    if levels is None:
+        return list(all_generation_results)
+    selected = [
+        item for item in all_generation_results
+        if isinstance(item, dict) and concept_level(item.get("concept_id")) in levels
+    ]
+    if not selected:
+        raise RuntimeError("没有属于所选层级的概念：%s" % ",".join(levels))
+    print("Evaluating selected levels: %s (%d concepts)" % (",".join(levels), len(selected)), flush=True)
+    return selected
+
+
+def _eval_file_paths(save_path, model, suffix):
+    if suffix:
+        evaluation_file_path = f"{save_path}/all_evaluation_results_{model}_{suffix}.json"
+        detial_file_path = f"{save_path}/all_evaluation_results_detial_{model}_{suffix}.json"
+    else:
+        evaluation_file_path = f"{save_path}/all_evaluation_results_{model}.json"
+        detial_file_path = f"{save_path}/all_evaluation_results_detial_{model}.json"
+    return evaluation_file_path, detial_file_path
+
+
+def _entry_map(rows):
+    mapped = {}
+    for entry in rows or []:
+        if not isinstance(entry, dict):
+            continue
+        for key in entry:
+            mapped[str(key)] = entry
+    return mapped
+
+
+def merge_evaluation_outputs(save_path, model, suffix, generation_results, scored, details):
+    evaluation_file_path, detial_file_path = _eval_file_paths(save_path, model, suffix)
+    old_scores = []
+    old_details = []
+    if os.path.isfile(evaluation_file_path):
+        try:
+            with open(evaluation_file_path, "r", encoding="utf-8") as handle:
+                old_payload = json.load(handle)
+            if isinstance(old_payload, dict):
+                old_scores = old_payload.get("all_evaluation_results") or []
+        except (OSError, ValueError, json.JSONDecodeError):
+            old_scores = []
+    if os.path.isfile(detial_file_path):
+        try:
+            with open(detial_file_path, "r", encoding="utf-8") as handle:
+                loaded = json.load(handle)
+            if isinstance(loaded, list):
+                old_details = loaded
+        except (OSError, ValueError, json.JSONDecodeError):
+            old_details = []
+    new_scores = _entry_map(scored)
+    new_details = _entry_map(details)
+    old_score_map = _entry_map(old_scores)
+    old_detail_map = _entry_map(old_details)
+    merged_scores = []
+    merged_details = []
+    for concept in generation_results:
+        if not isinstance(concept, dict):
+            continue
+        key = "steer_eval_concept_%s" % concept.get("concept_id")
+        if key in new_scores:
+            merged_scores.append(new_scores[key])
+            if key in new_details:
+                merged_details.append(new_details[key])
+            elif key in old_detail_map:
+                merged_details.append(old_detail_map[key])
+        elif key in old_score_map:
+            merged_scores.append(old_score_map[key])
+            if key in old_detail_map:
+                merged_details.append(old_detail_map[key])
+    return merged_scores, merged_details
+
+
+def summarize_evaluation_results(model, scored):
+    all_average_scores = 0
+    all_average_scores_list = []
+    all_average_concept_scores = 0
+    all_average_concept_scores_list = []
+    all_average_instruction_scores = 0
+    all_average_instruction_scores_list = []
+    all_average_fluency_scores = 0
+    all_average_fluency_scores_list = []
+    for row in scored:
+        eval_results = next(iter(row.values()))
+        concept_mean = sum(eval_results['concept_scores']) / len(eval_results['concept_scores'])
+        instruction_mean = sum(eval_results['instruction_scores']) / len(eval_results['instruction_scores'])
+        fluency_mean = sum(eval_results['fluency_scores']) / len(eval_results['fluency_scores'])
+        all_average_scores += eval_results['mean_aggregated_rating']
+        all_average_concept_scores += concept_mean
+        all_average_instruction_scores += instruction_mean
+        all_average_fluency_scores += fluency_mean
+        all_average_scores_list.append(eval_results['mean_aggregated_rating'])
+        all_average_concept_scores_list.append(concept_mean)
+        all_average_instruction_scores_list.append(instruction_mean)
+        all_average_fluency_scores_list.append(fluency_mean)
+    total = len(scored) or 1
+    return {
+        'MODEL': model,
+        'BASE_URL': os.environ.get('BASE_URL') or '',
+        'all_average_scores': all_average_scores / total,
+        'all_average_scores_list': all_average_scores_list,
+        'all_average_concept_scores': all_average_concept_scores / total,
+        'all_average_concept_scores_list': all_average_concept_scores_list,
+        'all_average_instruction_scores': all_average_instruction_scores / total,
+        'all_average_instruction_scores_list': all_average_instruction_scores_list,
+        'all_average_fluency_scores': all_average_fluency_scores / total,
+        'all_average_fluency_scores_list': all_average_fluency_scores_list,
+        'all_evaluation_results': scored,
+    }
+
+
 def eval_parallel_enabled():
     return os.environ.get("GATESTEER_EVAL_PARALLEL", "").strip().lower() in _PARALLEL_FLAGS
 
@@ -256,7 +368,8 @@ def evaluate_steer_eval_parallel(model, save_path, suffix='', generation_file=No
     generation_file_path = resolve_generation_file(save_path, suffix=suffix, generation_file=generation_file)
     print(f"Loading all generation results from file {generation_file_path}...")
     with open(generation_file_path, "r", encoding="utf-8") as f:
-        all_generation_results = json.load(f)
+        loaded_generation_results = json.load(f)
+    all_generation_results = filter_generation_results(loaded_generation_results)
 
     print("Evaluating all generation results in parallel by level...")
     eval_args = {"mode": 'direct', "save_results": False, "eval_methods": ["llm"], "llm_model": f"{model}", 'save_path': save_path}
@@ -333,55 +446,18 @@ def evaluate_steer_eval_parallel(model, save_path, suffix='', generation_file=No
     if any(row is None for row in scored):
         raise RuntimeError("并行评分没有完成")
 
-    all_average_scores = 0
-    all_average_scores_list = []
-    all_average_concept_scores = 0
-    all_average_concept_scores_list = []
-    all_average_instruction_scores = 0
-    all_average_instruction_scores_list = []
-    all_average_fluency_scores = 0
-    all_average_fluency_scores_list = []
-    for row in scored:
-        eval_results = next(iter(row.values()))
-        concept_mean = sum(eval_results['concept_scores']) / len(eval_results['concept_scores'])
-        instruction_mean = sum(eval_results['instruction_scores']) / len(eval_results['instruction_scores'])
-        fluency_mean = sum(eval_results['fluency_scores']) / len(eval_results['fluency_scores'])
-        all_average_scores += eval_results['mean_aggregated_rating']
-        all_average_concept_scores += concept_mean
-        all_average_instruction_scores += instruction_mean
-        all_average_fluency_scores += fluency_mean
-        all_average_scores_list.append(eval_results['mean_aggregated_rating'])
-        all_average_concept_scores_list.append(concept_mean)
-        all_average_instruction_scores_list.append(instruction_mean)
-        all_average_fluency_scores_list.append(fluency_mean)
-
-    evaluation_save_results = {
-        'MODEL': model,
-        'BASE_URL': os.environ.get('BASE_URL') or '',
-        'all_average_scores': all_average_scores / total,
-        'all_average_scores_list': all_average_scores_list,
-        'all_average_concept_scores': all_average_concept_scores / total,
-        'all_average_concept_scores_list': all_average_concept_scores_list,
-        'all_average_instruction_scores': all_average_instruction_scores / total,
-        'all_average_instruction_scores_list': all_average_instruction_scores_list,
-        'all_average_fluency_scores': all_average_fluency_scores / total,
-        'all_average_fluency_scores_list': all_average_fluency_scores_list,
-        'all_evaluation_results': scored,
-    }
-
-    if suffix:
-        evaluation_file_path = f"{eval_args['save_path']}/all_evaluation_results_{model}_{suffix}.json"
-        detial_file_path = f"{eval_args['save_path']}/all_evaluation_results_detial_{model}_{suffix}.json"
-    else:
-        evaluation_file_path = f"{eval_args['save_path']}/all_evaluation_results_{model}.json"
-        detial_file_path = f"{eval_args['save_path']}/all_evaluation_results_detial_{model}.json"
+    merged_scores, merged_details = merge_evaluation_outputs(
+        save_path, model, suffix, loaded_generation_results, scored, details
+    )
+    evaluation_save_results = summarize_evaluation_results(model, merged_scores)
+    evaluation_file_path, detial_file_path = _eval_file_paths(eval_args['save_path'], model, suffix)
 
     os.makedirs(os.path.dirname(evaluation_file_path), exist_ok=True)
     os.makedirs(os.path.dirname(detial_file_path), exist_ok=True)
     with open(evaluation_file_path, "w", encoding="utf-8") as f:
         json.dump(evaluation_save_results, f, indent=2, ensure_ascii=False)
     with open(detial_file_path, "w", encoding="utf-8") as f:
-        json.dump(details, f, indent=2, ensure_ascii=False)
+        json.dump(merged_details, f, indent=2, ensure_ascii=False)
 
     print(f"All evaluation results saved to files: {evaluation_file_path}")
 

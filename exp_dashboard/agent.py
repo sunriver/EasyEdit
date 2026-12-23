@@ -200,6 +200,23 @@ def find_job(machine_id, worktree):
     return None
 
 
+def normalize_eval_levels(raw):
+    if raw in (None, ""):
+        return []
+    if isinstance(raw, str):
+        parts = re.split(r"[,:\s]+", raw)
+    elif isinstance(raw, (list, tuple)):
+        parts = raw
+    else:
+        return []
+    cleaned = []
+    for item in parts:
+        token = str(item or "").strip().upper()
+        if token in ("L1", "L2", "L3") and token not in cleaned:
+            cleaned.append(token)
+    return cleaned
+
+
 def normalize_eval_dirs(raw):
     if not isinstance(raw, (list, tuple)):
         return []
@@ -265,6 +282,9 @@ def command_env(job, base_env=None, archive_dirs=None):
     eval_model = str((job.get("eval_model") if isinstance(job, dict) else "") or "").strip()
     if eval_model:
         env["EVAL_MODEL"] = eval_model
+    eval_levels = normalize_eval_levels(job.get("eval_levels") if isinstance(job, dict) else None)
+    if eval_levels:
+        env["GATESTEER_EVAL_LEVELS"] = ",".join(eval_levels)
     return env
 
 
