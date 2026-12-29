@@ -1,0 +1,19 @@
+{
+  "machine_id": "develop-41-t4",
+  "kind": "ping",
+  "command": "cd examples && ./run_steer_eval_gate_steer.sh",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "gate_steer",
+  "multiplier": 1,
+  "stage": "ping",
+  "task_key": "ping",
+  "generate_response": "true",
+  "evaluate": "false",
+  "status": "pending",
+  "created_at": "2026-12-29T00:53:25Z",
+  "job_id": "ping_develop-41-t4_20261229T005325Z_b6316e",
+  "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261229T005325Z_b6316e/generate_gate_steer.yaml",
+  "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261229T005325Z_b6316e/apply_gate_steer.yaml"
+}

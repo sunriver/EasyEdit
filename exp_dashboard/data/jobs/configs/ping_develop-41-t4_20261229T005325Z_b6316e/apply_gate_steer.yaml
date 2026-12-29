@@ -1,0 +1,12 @@
+alg_name: gate_steer
+layers: [20]
+multipliers: [1.0]
+multiple_choice: false
+tau: 1.0
+k_p: 1.0
+k_i: 0.3
+gamma: 0.3
+eta: 0.1
+alpha_max: 8.0
+rank: 64
+q: 0.95
