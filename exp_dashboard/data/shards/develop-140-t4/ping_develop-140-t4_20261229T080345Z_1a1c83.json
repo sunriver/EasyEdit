@@ -15,12 +15,12 @@
   "multiplier": 0,
   "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-140-t4_20261229T080345Z_1a1c83/generate_vanilla.yaml",
   "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-140-t4_20261229T080345Z_1a1c83/apply_vanilla.yaml",
-  "status": "running",
-  "exit_code": null,
+  "status": "failed",
+  "exit_code": 1,
   "started_at": "2026-12-29T08:05:35Z",
-  "updated_at": "2026-12-29T08:05:35Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-29T08:16:12Z",
+  "finished_at": "2026-12-29T08:16:12Z",
+  "duration_sec": 637,
   "command": "cd examples && ./run_steer_eval_vanilla.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-140-t4_20261229T080345Z_1a1c83 kind=ping generate_response=true evaluate=false use_generation_cache=false",
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "[run_steer_eval_vanilla] method=vanilla model=gemma-2-2b-it layer=20 dataset=personality multiplier=0 generate_response=true evaluate=false\n--------------------------------\nGPU ID:          0\nvLLM Enable:     false\nModel:           gemma-2-2b-it\nMethod:          vanilla\nuse PCA:         false\nDataset:         SteerEval/personality\nGenerate Vector: false\nOutput Path:     f_steer_eval\nGenerate Resp:   true\nOrig Output:     false\nevaluate:        false\nLayers:          20\nMultipliers:     0\nBest Multip:     false\nExperiment:      test\nContinue Cache:  false\n--------------------------------\nPrimary config directory not found.\nCheck that the config directory '/data/output/workspace_gpu1/EasyEdit/examples/hparams/Steer/experiment_hparams/steer_eval' exists and readable\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace."
 }
