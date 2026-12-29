@@ -15,12 +15,12 @@
   "multiplier": 0,
   "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-140-t4_20261229T013648Z_0488ba/generate_vanilla.yaml",
   "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-140-t4_20261229T013648Z_0488ba/apply_vanilla.yaml",
-  "status": "running",
-  "exit_code": null,
+  "status": "failed",
+  "exit_code": 1,
   "started_at": "2026-12-29T01:39:20Z",
-  "updated_at": "2026-12-29T01:39:20Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-29T01:46:22Z",
+  "finished_at": "2026-12-29T01:46:22Z",
+  "duration_sec": 422,
   "command": "cd examples && ./run_steer_eval_vanilla.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-140-t4_20261229T013648Z_0488ba kind=ping generate_response=true evaluate=false use_generation_cache=false",
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "[run_steer_eval_vanilla] method=vanilla model=gemma-2-2b-it layer=20 dataset=personality multiplier=0 generate_response=true evaluate=false\n--------------------------------\nGPU ID:          0\nvLLM Enable:     false\nModel:           gemma-2-2b-it\nMethod:          vanilla\nuse PCA:         false\nDataset:         SteerEval/personality\nGenerate Vector: false\nOutput Path:     f_steer_eval\nGenerate Resp:   true\nOrig Output:     false\nevaluate:        false\nLayers:          20\nMultipliers:     0\nBest Multip:     false\nExperiment:      test\nContinue Cache:  false\n--------------------------------\nTraceback (most recent call last):\n  File \"/data/output/workspace_gpu1/EasyEdit/examples/steer_eval.py\", line 10, in <module>\n    from steer.evaluate.evaluate import Evaluator\n  File \"/data/output/workspace_gpu1/EasyEdit/steer/evaluate/__init__.py\", line 1, in <module>\n    from .evaluate import *\n  File \"/data/output/workspace_gpu1/EasyEdit/steer/evaluate/evaluate.py\", line 13, in <module>\n    import scipy\nModuleNotFoundError: No module named 'scipy'"
 }
