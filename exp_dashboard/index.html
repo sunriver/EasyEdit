@@ -181,6 +181,9 @@
           <label id="hparamApplyName">apply.yaml</label>
           <textarea id="hparamApply" class="yaml-file" spellcheck="false"></textarea>
         </div>
+        <div id="cacheToggleWrap">
+          <label class="check-row"><input type="checkbox" name="use_generation_cache" id="useGenerationCacheCheck" checked /> 使用生成缓存（取消勾选则强制重新生成验证集和测试集文本）</label>
+        </div>
         <div id="evalToggleWrap">
           <label class="check-row"><input type="checkbox" name="evaluate_check" id="evaluateCheck" /> 生成后自动评分（deepseek-flash）</label>
         </div>
@@ -280,6 +283,7 @@ function updateEvalEnvUI() {
   const isEvalOnly = formMode === "eval_only";
   const needEval = isEvalOnly || document.getElementById("evaluateCheck").checked;
   document.getElementById("evalToggleWrap").classList.toggle("hidden", isEvalOnly);
+  document.getElementById("cacheToggleWrap").classList.toggle("hidden", isEvalOnly);
   document.getElementById("evalOnlyBanner").classList.toggle("hidden", !isEvalOnly);
   document.getElementById("evalEnvBox").classList.toggle("hidden", !needEval);
   const hint = document.getElementById("apiKeyHint");
@@ -369,6 +373,7 @@ function applyDefaultsToForm() {
   form.elements.target_job_id.value = "";
   form.elements.eval_dirs.value = "";
   document.getElementById("evaluateCheck").checked = false;
+  document.getElementById("useGenerationCacheCheck").checked = true;
   updateEvalEnvUI();
 }
 
@@ -2657,6 +2662,7 @@ form.addEventListener("submit", async (event) => {
     multiplier: form.elements.multiplier.value === "" ? "" : Number(form.elements.multiplier.value),
     generate_response: isEvalOnly ? "false" : "true",
     evaluate: needEval ? "true" : "false",
+    use_generation_cache: isEvalOnly ? "true" : (document.getElementById("useGenerationCacheCheck").checked ? "true" : "false"),
     target_job_id: isEvalOnly ? form.elements.target_job_id.value : "",
     eval_dirs: evalDirs,
     stage: "ping",

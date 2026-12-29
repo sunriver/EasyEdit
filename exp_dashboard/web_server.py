@@ -584,6 +584,7 @@ def publish_job(payload):
                 raise JobNotPublished(400, {"ok": False, "error": "倍率必须是整数，未下发"})
         job["generate_response"] = _bool_flag(payload.get("generate_response"), True)
         job["evaluate"] = _bool_flag(payload.get("evaluate"), False)
+        job["use_generation_cache"] = _bool_flag(payload.get("use_generation_cache"), True)
         hparam_texts = None
         if job["generate_response"] == "true":
             hparam_texts = (

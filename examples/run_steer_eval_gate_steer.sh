@@ -8,6 +8,7 @@
 #       缺失时先运行 examples/precompute_trust_region.py。
 #   - 以下环境变量控制生成与评分开关：
 #       GATESTEER_GENERATE_RESPONSE: true（默认，新任务跑向量+文本生成）/ false（已完成任务跳过生成）
+#       GATESTEER_CONTINUE_GENERATION: true（默认，复用已有 tmp 生成缓存）/ false（忽略缓存，强制重新生成文本）
 #       GATESTEER_EVALUATE:          false（默认，不评分）/ true（只对测试集文本启用 LLM 裁判评分，不评验证集；需已配置 API_KEY 与 BASE_URL）
 #       GATESTEER_EVAL_DIRS:         可选，已完成任务单独评分时传入的实际目录列表（以 : 分隔，相对仓库根目录），
 #                                    传入后直接对这些真实目录评分，不再按本脚本固定路径拼接。
@@ -43,6 +44,7 @@ normalize_bool() {
 }
 
 generate_response="$(normalize_bool "${GATESTEER_GENERATE_RESPONSE:-}" "true")"
+continue_generation="$(normalize_bool "${GATESTEER_CONTINUE_GENERATION:-}" "true")"
 evaluate="$(normalize_bool "${GATESTEER_EVALUATE:-}" "false")"
 eval_model="${EVAL_MODEL:-deepseek-flash}"
 python_bin="${PYTHON_BIN:-python3}"
@@ -88,7 +90,8 @@ run_steer() {
         --layers="${layers}" \
         --multipliers="${multip}" \
         --exp="${exp}" \
-        --gen_out_path="${gen_out_path}"
+        --gen_out_path="${gen_out_path}" \
+        --continue_generation_results="${continue_generation}"
 }
 
 # 阶段 A：基于训练集提取或复用 CAA 方向向量

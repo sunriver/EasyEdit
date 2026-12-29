@@ -36,7 +36,11 @@ def main(top_cfg: DictConfig):
 
         tmp_generation_file_path = f"{top_cfg.generation_output_dir}/tmp_generation_results_{top_cfg.exp}.json"
         os.makedirs(os.path.dirname(tmp_generation_file_path), exist_ok=True)
-        continue_generation_results = top_cfg.continue_generation_results if 'continue_generation_results' in top_cfg else True
+        raw_continue = top_cfg.continue_generation_results if 'continue_generation_results' in top_cfg else True
+        if isinstance(raw_continue, str):
+            continue_generation_results = raw_continue.strip().lower() in ("1", "true", "yes", "on")
+        else:
+            continue_generation_results = bool(raw_continue)
 
         if  continue_generation_results and os.path.exists(tmp_generation_file_path):
             print(f"Loading existing generation results from {tmp_generation_file_path}...")

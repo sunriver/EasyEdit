@@ -27,6 +27,7 @@ multipliers=3
 use_best_multip=false
 
 exp=test
+continue_generation_results=true
 
 # ===========================
 # Argument Parsing
@@ -77,6 +78,9 @@ while [[ "$#" -gt 0 ]]; do
 
         --exp=*) exp="${1#*=}"; shift ;;
         --exp)   exp="$2"; shift; shift ;;
+
+        --continue_generation_results=*) continue_generation_results="${1#*=}"; shift ;;
+        --continue_generation_results)   continue_generation_results="$2"; shift; shift ;;
         *) echo "unknown: $1"; exit 1 ;;
     esac
 done
@@ -108,6 +112,7 @@ echo "Multipliers:     $multipliers"
 echo "Best Multip:     $use_best_multip"
 
 echo "Experiment:      $exp"
+echo "Continue Cache:  $continue_generation_results"
 echo "--------------------------------"
 
 best_multip_path=None
@@ -190,6 +195,7 @@ CUDA_VISIBLE_DEVICES=$gpu python steer_eval.py \
     +multipliers=[$multipliers] \
     +best_multip_path=$best_multip_path \
     +exp=$exp \
+    +continue_generation_results=$continue_generation_results \
     2>&1 | tee $logdir
 
     

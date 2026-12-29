@@ -248,6 +248,7 @@ def command_env(job, base_env=None, archive_dirs=None):
     for field, env_name in (
         ("generate_response", "GATESTEER_GENERATE_RESPONSE"),
         ("evaluate", "GATESTEER_EVALUATE"),
+        ("use_generation_cache", "GATESTEER_CONTINUE_GENERATION"),
     ):
         value = job.get(field) if isinstance(job, dict) else None
         if value not in (None, ""):
@@ -590,7 +591,7 @@ def archive_generations(worktree, branch, machine_id, job_id, before, after, tar
 def write_shard(job, machine_id, status, log_path=None, exit_code=None, archive_note=""):
     job_id = job.get("job_id") or "job"
     note_parts = ["job_id=%s" % job_id, "kind=%s" % job.get("kind", "")]
-    for field in ("generate_response", "evaluate", "target_job_id", "eval_model", "eval_base_url"):
+    for field in ("generate_response", "evaluate", "use_generation_cache", "target_job_id", "eval_model", "eval_base_url"):
         value = job.get(field)
         if value not in (None, ""):
             text = "true" if value is True else ("false" if value is False else str(value).strip())
