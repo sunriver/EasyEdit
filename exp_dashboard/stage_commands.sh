@@ -51,7 +51,7 @@ Stage 1A (T4 16GB, Gemma-2-2B-it Layer 20, float16):
 Stage 1B (24G-48G GPU, Qwen2.5-7B-Instruct Layer 14, bfloat16):
   stage1b_tr                         Precompute 7B Mahalanobis trust region (r=64)
   stage1b_domain <domain>            Run 7B 6-row main table on domain (language_features|personality|sentiment)
-  stage1b_rq3                        Collect/sync 7B RQ3 Mahalanobis distribution & L1/L3 traces
+  stage1b_rq3                        RQ3 logs are written during 7B test-set generation
 
 Stage 2 (24G-48G GPU, Qwen2.5-7B-Instruct Layer 14, bfloat16):
   stage2_rq2                         Run 7B 9-concept MMLU 570 + 4-level stress curve + PPL/rep-3
@@ -163,7 +163,7 @@ case "${SUBCMD}" in
       --stage stage1b --task-key stage1b__7b_rq3_mechanism \
       --model Qwen2.5-7B-Instruct --layer 14 --domain language_features --method rq3_hooks \
       --extra-json "${EXTRA_PATH}" --expected-concepts 9 \
-      -- bash -c "cd '${REPO_ROOT}/examples' && CUDA_VISIBLE_DEVICES=${GPU} python collect_gatesteer_rq3.py --model Qwen2.5-7B-Instruct --layer 14 --out_json '${EXTRA_PATH}'"
+      -- bash -c "echo 'RQ3 decode logs are written during test-set generation; no separate collector.'"
     ;;
 
   stage2_rq2)

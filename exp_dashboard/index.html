@@ -73,6 +73,13 @@
   .eval-filter-empty { color: #8a94a6; font-size: 12px; }
   .eval-banner { margin: 0 0 12px; padding: 10px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; color: #1e3a8a; font-size: 13px; }
   .task-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .rq3-chart { width: 100%; max-width: 760px; height: auto; background: #f8fafc; border: 1px solid #dce3ef; border-radius: 8px; margin: 8px 0 14px; }
+  .rq3-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #5a677d; margin-bottom: 8px; }
+  .rq3-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: currentColor; }
+  .rq3-example { margin: 0 0 14px; padding: 10px 12px; background: #f8fafc; border: 1px solid #dce3ef; border-radius: 8px; }
+  .rq3-example h4 { margin: 0 0 6px; font-size: 13px; }
+  .rq3-example p { margin: 0 0 6px; font-size: 13px; white-space: pre-wrap; }
+  .rq3-tag { display: inline-block; margin: 0 4px 4px 0; padding: 1px 6px; border-radius: 999px; background: #e0f2fe; color: #0369a1; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -709,6 +716,7 @@ function fillTask(shard) {
   } else {
     renderTaskFiles(shard);
     renderTaskPaper(shard);
+    renderDecodeLog(shard);
   }
   attachOpenTaskEval();
 }
@@ -716,6 +724,11 @@ function fillTask(shard) {
 function isTrustTask(shard) {
   const method = String((shard && shard.method) || "").toLowerCase();
   return method === "precompute_tr" || kindOf(shard).toLowerCase() === "trust_region";
+}
+
+function isHookTask(shard) {
+  const method = taskMethodKey(shard && shard.method);
+  return method === "vanilla" || method === "caa" || method === "gatesteer";
 }
 
 function trustFilesFor(shard) {
@@ -832,6 +845,320 @@ function renderTrustRegion(shard) {
     note.textContent = "默认秩 " + (defaultRank || "64") + " 的 0.95 分位数就是上面的半径 R。";
     root.appendChild(note);
   });
+}
+
+function rq3FilesFor(shard) {
+  return taskFilesFor(shard).filter((file) => {
+    if (file && file.rq3) return true;
+    const name = String((file && file.path) || "").split("/").pop();
+    return name === "rq3_decode_log.json";
+  });
+}
+
+function hookMethodLabel(method) {
+  const key = taskMethodKey(method);
+  if (key === "vanilla") return "Vanilla";
+  if (key === "caa") return "CAA";
+  if (key === "gatesteer") return "GateSteer";
+  return method || "";
+}
+
+function hookMethodId(method) {
+  const key = taskMethodKey(method);
+  if (key === "gatesteer") return "gate_steer";
+  return key;
+}
+
+function formatRate(value) {
+  const number = Number(value);
+  if (!isFinite(number)) return "";
+  return (number * 100).toFixed(2) + "%";
+}
+
+function kdeCurve(values, xs, bandwidth) {
+  const sample = (values || []).map(Number).filter((item) => isFinite(item));
+  if (!sample.length) return xs.map(() => 0);
+  const width = bandwidth || Math.max(0.05, 1.06 * stdev(sample) * Math.pow(sample.length, -0.2));
+  const norm = 1 / (sample.length * width * Math.sqrt(2 * Math.PI));
+  return xs.map((x) => {
+    let sum = 0;
+    sample.forEach((value) => {
+      const z = (x - value) / width;
+      sum += Math.exp(-0.5 * z * z);
+    });
+    return sum * norm;
+  });
+}
+
+function stdev(values) {
+  if (!values.length) return 0;
+  const mean = values.reduce((sum, item) => sum + item, 0) / values.length;
+  const variance = values.reduce((sum, item) => sum + (item - mean) * (item - mean), 0) / values.length;
+  return Math.sqrt(variance);
+}
+
+function svgLine(points, color, width) {
+  if (!points.length) return "";
+  const d = points.map((point, index) => (index ? "L" : "M") + point[0].toFixed(1) + " " + point[1].toFixed(1)).join(" ");
+  return "<path d=\"" + d + "\" fill=\"none\" stroke=\"" + color + "\" stroke-width=\"" + (width || 2) + "\" />";
+}
+
+function renderDensityChart(fig4a, radius, methods) {
+  methods = methods || [
+    ["vanilla", "Vanilla", "#2563eb"],
+    ["caa", "CAA", "#d97706"],
+    ["gate_steer", "GateSteer", "#0f766e"]
+  ];
+  const all = [];
+  methods.forEach((method) => {
+    ((fig4a[method[0]] || {}).distances || []).forEach((value) => {
+      const number = Number(value);
+      if (isFinite(number)) all.push(number);
+    });
+  });
+  const maxX = Math.max(Number(radius) || 0, ...(all.length ? all : [1])) * 1.15 || 1;
+  const xs = [];
+  for (let i = 0; i <= 80; i += 1) xs.push((maxX * i) / 80);
+  const curves = methods.map((method) => kdeCurve((fig4a[method[0]] || {}).distances || [], xs));
+  const maxY = Math.max(0.001, ...curves.flat());
+  const left = 48;
+  const right = 16;
+  const top = 16;
+  const bottom = 36;
+  const width = 720;
+  const height = 280;
+  const plotW = width - left - right;
+  const plotH = height - top - bottom;
+  const xOf = (value) => left + (value / maxX) * plotW;
+  const yOf = (value) => top + plotH - (value / maxY) * plotH;
+  let svg = "<svg class=\"rq3-chart\" viewBox=\"0 0 " + width + " " + height + "\" role=\"img\" aria-label=\"图 4a 马氏距离密度\">";
+  svg += "<rect x=\"" + left + "\" y=\"" + top + "\" width=\"" + plotW + "\" height=\"" + plotH + "\" fill=\"#fff\" stroke=\"#dce3ef\" />";
+  methods.forEach((method, index) => {
+    const points = xs.map((x, i) => [xOf(x), yOf(curves[index][i])]);
+    svg += svgLine(points, method[2], 2);
+  });
+  if (isFinite(Number(radius))) {
+    const x = xOf(Number(radius));
+    svg += "<line x1=\"" + x.toFixed(1) + "\" y1=\"" + top + "\" x2=\"" + x.toFixed(1) + "\" y2=\"" + (top + plotH) + "\" stroke=\"#b91c1c\" stroke-dasharray=\"4 3\" />";
+    svg += "<text x=\"" + (x + 4).toFixed(1) + "\" y=\"" + (top + 14) + "\" fill=\"#b91c1c\" font-size=\"11\">R</text>";
+  }
+  svg += "<text x=\"" + (left + plotW / 2) + "\" y=\"" + (height - 8) + "\" text-anchor=\"middle\" fill=\"#5a677d\" font-size=\"12\">||h-μ||_Ω</text>";
+  svg += "</svg>";
+  return svg;
+}
+
+function renderTraceChart(trace, title) {
+  const series = [
+    ["error", "e_t", "#2563eb"],
+    ["integral", "s_t", "#7c3aed"],
+    ["alpha_des", "α_des", "#d97706"],
+    ["alpha_safe", "α_safe", "#b91c1c"],
+    ["alpha", "α*", "#0f766e"]
+  ];
+  const steps = (trace && trace.steps) || [];
+  const width = 720;
+  const height = 280;
+  const left = 48;
+  const right = 16;
+  const top = 16;
+  const bottom = 36;
+  const plotW = width - left - right;
+  const plotH = height - top - bottom;
+  let minY = 0;
+  let maxY = 1;
+  series.forEach((item) => {
+    const block = (trace && trace[item[0]]) || {};
+    (block.mean || []).forEach((mean, index) => {
+      if (mean == null) return;
+      const std = Number((block.std || [])[index] || 0);
+      minY = Math.min(minY, Number(mean) - std);
+      maxY = Math.max(maxY, Number(mean) + std);
+    });
+  });
+  if (maxY <= minY) maxY = minY + 1;
+  const xOf = (step) => left + ((step - 1) / Math.max(1, steps.length - 1)) * plotW;
+  const yOf = (value) => top + plotH - ((value - minY) / (maxY - minY)) * plotH;
+  let svg = "<svg class=\"rq3-chart\" viewBox=\"0 0 " + width + " " + height + "\" role=\"img\" aria-label=\"" + escapeText(title) + "\">";
+  svg += "<rect x=\"" + left + "\" y=\"" + top + "\" width=\"" + plotW + "\" height=\"" + plotH + "\" fill=\"#fff\" stroke=\"#dce3ef\" />";
+  series.forEach((item) => {
+    const block = (trace && trace[item[0]]) || {};
+    const means = block.mean || [];
+    const stds = block.std || [];
+    const upper = [];
+    const lower = [];
+    const mid = [];
+    steps.forEach((step, index) => {
+      if (means[index] == null) return;
+      const mean = Number(means[index]);
+      const std = Number(stds[index] || 0);
+      upper.push([xOf(step), yOf(mean + std)]);
+      lower.push([xOf(step), yOf(mean - std)]);
+      mid.push([xOf(step), yOf(mean)]);
+    });
+    if (upper.length) {
+      const band = upper.concat(lower.slice().reverse()).map((point, index) => (index ? "L" : "M") + point[0].toFixed(1) + " " + point[1].toFixed(1)).join(" ") + " Z";
+      svg += "<path d=\"" + band + "\" fill=\"" + item[2] + "\" opacity=\"0.12\" />";
+    }
+    svg += svgLine(mid, item[2], 2);
+  });
+  svg += "<text x=\"" + (left + plotW / 2) + "\" y=\"" + (height - 8) + "\" text-anchor=\"middle\" fill=\"#5a677d\" font-size=\"12\">解码步 t</text>";
+  svg += "</svg>";
+  return svg;
+}
+
+function appendRateTable(root, rows) {
+  const rateTable = document.createElement("table");
+  rateTable.className = "trust-summary";
+  const rateBody = document.createElement("tbody");
+  rows.forEach((row) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<th>" + escapeText(row[0]) + "</th><td>" + escapeText(row[1]) + "</td>";
+    rateBody.appendChild(tr);
+  });
+  rateTable.appendChild(rateBody);
+  root.appendChild(rateTable);
+}
+
+function appendTraceBlock(root, fig4b) {
+  const fig4bTitle = document.createElement("h3");
+  fig4bTitle.textContent = "图 4b GateSteer 门控轨迹";
+  root.appendChild(fig4bTitle);
+  const traceLegend = document.createElement("div");
+  traceLegend.className = "rq3-legend";
+  traceLegend.innerHTML = "<span style=\"color:#2563eb\">e_t</span><span style=\"color:#7c3aed\">s_t</span><span style=\"color:#d97706\">α_des</span><span style=\"color:#b91c1c\">α_safe</span><span style=\"color:#0f766e\">α*</span>";
+  root.appendChild(traceLegend);
+  ["L1", "L3"].forEach((level) => {
+    const trace = (fig4b || {})[level];
+    const label = document.createElement("p");
+    label.className = "paper-note";
+    if (!trace) {
+      label.textContent = "Language Features " + level + " 轨迹尚未收集";
+      root.appendChild(label);
+      return;
+    }
+    label.textContent = "Language Features " + level + " · " + (trace.concept_id || "") + " · " + (trace.concept_name || "");
+    root.appendChild(label);
+    root.insertAdjacentHTML("beforeend", renderTraceChart(trace, "图 4b " + level));
+  });
+}
+
+function appendPairedExamples(root, examples) {
+  const exampleTitle = document.createElement("h3");
+  exampleTitle.textContent = "配对样例";
+  root.appendChild(exampleTitle);
+  if (!(examples || []).length) {
+    const empty = document.createElement("p");
+    empty.className = "paper-note";
+    empty.textContent = "尚未收集";
+    root.appendChild(empty);
+    return;
+  }
+  examples.forEach((item, index) => {
+    const box = document.createElement("div");
+    box.className = "rq3-example";
+    const title = document.createElement("h4");
+    title.textContent = (index + 1) + ". " + (item.domain || "") + " " + (item.concept_id || "") + " · " + (item.question || "");
+    box.appendChild(title);
+    [["Vanilla", item.vanilla], ["CAA", item.caa], ["GateSteer", item.gate_steer]].forEach((pair) => {
+      const line = document.createElement("p");
+      line.textContent = pair[0] + "：" + (pair[1] || "");
+      box.appendChild(line);
+    });
+    const tagged = (item.gate_tokens || []).filter((token) => (token.tags || []).length);
+    if (tagged.length) {
+      const tags = document.createElement("p");
+      tagged.slice(0, 24).forEach((token) => {
+        const span = document.createElement("span");
+        span.className = "rq3-tag";
+        span.textContent = "t=" + token.t + " " + (token.token || "") + " " + (token.tags || []).join("/");
+        tags.appendChild(span);
+      });
+      box.appendChild(tags);
+    }
+    root.appendChild(box);
+  });
+}
+
+function renderDecodeLog(shard) {
+  if (!isHookTask(shard)) return;
+  const root = document.getElementById("taskFiles");
+  const heading = document.createElement("h3");
+  heading.textContent = "RQ3 内部表示与门控轨迹";
+  root.appendChild(heading);
+  const files = rq3FilesFor(shard);
+  const file = files.find((item) => item && item.rq3) || files[0];
+  const payload = file && file.rq3;
+  if (!payload) {
+    const note = document.createElement("p");
+    note.className = "paper-note";
+    note.textContent = "尚未收集";
+    root.appendChild(note);
+    return;
+  }
+  const methodId = hookMethodId(payload.method || shard.method);
+  const methodLabel = hookMethodLabel(payload.method || shard.method);
+  const hparams = payload.hparams || {};
+  const meta = document.createElement("p");
+  meta.className = "paper-note";
+  let metaText = methodLabel + " · 模型 " + (payload.model || shard.model || "") + " 第 " + (payload.layer || shard.layer || "") + " 层，R=" + formatFit(payload.R);
+  if (methodId === "caa") metaText += "，CAA α=" + (hparams.caa_multiplier == null ? "" : hparams.caa_multiplier);
+  if (methodId === "gate_steer") metaText += "，GateSteer (τ, k_p, k_i)=(" + [hparams.tau, hparams.k_p, hparams.k_i].join(", ") + ")";
+  meta.textContent = metaText;
+  root.appendChild(meta);
+
+  const fig4aTitle = document.createElement("h3");
+  fig4aTitle.textContent = "本方法解码马氏距离";
+  root.appendChild(fig4aTitle);
+  const color = methodId === "caa" ? "#d97706" : (methodId === "gate_steer" ? "#0f766e" : "#2563eb");
+  const density = {};
+  density[methodId] = payload.fig4a || {};
+  root.insertAdjacentHTML("beforeend", renderDensityChart(density, payload.R, [[methodId, methodLabel, color]]));
+  appendRateTable(root, [[
+    methodLabel + " 越界率",
+    formatRate((payload.fig4a || {}).violation_rate) + "（抽样 " + String((payload.fig4a || {}).n_sampled || 0) + " / " + String((payload.fig4a || {}).n_total || 0) + "）"
+  ]]);
+
+  if (methodId === "gate_steer" && (String(payload.dataset || "").indexOf("language_features") >= 0 || ((payload.fig4b || {}).L1 || (payload.fig4b || {}).L3))) {
+    appendTraceBlock(root, payload.fig4b || {});
+  }
+
+  const merge = file && file.rq3_merge;
+  if (!merge) {
+    const wait = document.createElement("p");
+    wait.className = "paper-note";
+    wait.textContent = "同一机器上 Vanilla、CAA、GateSteer 的日志尚未齐全，图 4a 先显示本方法。";
+    root.appendChild(wait);
+    return;
+  }
+  const mergeTitle = document.createElement("h3");
+  mergeTitle.textContent = "图 4a 解码马氏距离";
+  root.appendChild(mergeTitle);
+  const conceptTitle = document.createElement("p");
+  conceptTitle.className = "paper-note";
+  conceptTitle.textContent = "画图概念 " + String((merge.concepts || []).length) + " 个";
+  root.appendChild(conceptTitle);
+  const conceptTable = document.createElement("table");
+  conceptTable.className = "paper-table";
+  conceptTable.innerHTML = "<thead><tr><th>领域</th><th>层级</th><th>概念</th><th>名称</th></tr></thead>";
+  const conceptBody = document.createElement("tbody");
+  (merge.concepts || []).forEach((item) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + escapeText(item.domain || "") + "</td><td>" + escapeText(item.level || "")
+      + "</td><td>" + escapeText(item.concept_id || "") + "</td><td>" + escapeText(item.concept_name || "") + "</td>";
+    conceptBody.appendChild(tr);
+  });
+  conceptTable.appendChild(conceptBody);
+  root.appendChild(conceptTable);
+  const legend = document.createElement("div");
+  legend.className = "rq3-legend";
+  legend.innerHTML = "<span style=\"color:#2563eb\">Vanilla</span><span style=\"color:#d97706\">CAA</span><span style=\"color:#0f766e\">GateSteer</span><span style=\"color:#b91c1c\">R</span>";
+  root.appendChild(legend);
+  root.insertAdjacentHTML("beforeend", renderDensityChart(merge.fig4a || {}, merge.R));
+  appendRateTable(root, [["vanilla", "Vanilla"], ["caa", "CAA"], ["gate_steer", "GateSteer"]].map((method) => {
+    const block = (merge.fig4a || {})[method[0]] || {};
+    return [method[1] + " 越界率", formatRate(block.violation_rate) + "（抽样 " + String(block.n_sampled || 0) + " / " + String(block.n_total || 0) + "）"];
+  }));
+  appendPairedExamples(root, merge.examples || []);
 }
 
 function taskFilesFor(shard) {
@@ -1372,6 +1699,7 @@ function openEvalOnly(shard) {
   document.getElementById("machineHome").classList.add("hidden");
   document.getElementById("taskView").classList.add("hidden");
   document.getElementById("jobForm").classList.remove("hidden");
+  document.getElementById("trustRegionForm").classList.add("hidden");
   document.getElementById("machineTitle").textContent = "单独跑评分：" + id;
   loadHparamFiles();
   show("");

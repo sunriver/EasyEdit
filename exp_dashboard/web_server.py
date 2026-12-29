@@ -5,7 +5,9 @@ The page talks only to this process. Git fetch, commit, and push stay here.
 """
 
 import json
+import math
 import os
+import random
 import re
 import subprocess
 import sys
@@ -274,6 +276,10 @@ def trust_region_command(payload):
         "stage": "stage0",
         "task_key": "stage0__trust_region_2b",
     }
+
+
+def is_rq3_blob(name):
+    return Path(str(name or "")).name == "rq3_decode_log.json"
 
 
 def backup_job_root(machine_id, job_id):
@@ -835,6 +841,8 @@ def list_machine_ids():
 
 
 def saved_exp(name):
+    if name == "rq3_decode_log.json":
+        return "rq3"
     if "detial" in name or "detail" in name:
         return "detail"
     if name.startswith("all_evaluation_results_") and name.endswith(".json"):
@@ -966,6 +974,17 @@ def concept_ids(path, exp):
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return [], str(exc)
     concepts = []
+    if exp == "rq3" and isinstance(data, dict):
+        for item in data.get("concepts") or []:
+            if not isinstance(item, dict) or item.get("concept_id") in (None, ""):
+                continue
+            name = item.get("concept_name")
+            concepts.append({
+                "concept_id": item.get("concept_id"),
+                "concept_name": name if isinstance(name, str) else "",
+                "generated": True,
+            })
+        return concepts, ""
     if isinstance(data, list):
         for item in data:
             if not isinstance(item, dict) or item.get("concept_id") in (None, ""):
@@ -1012,6 +1031,393 @@ def _quantile_map(value):
             continue
         mapped[str(key)] = number
     return mapped
+
+
+RQ3_METHODS = ("vanilla", "caa", "gate_steer")
+RQ3_DOMAINS = ("language_features", "personality", "sentiment")
+RQ3_LEVELS = ("L1", "L2", "L3")
+RQ3_SAMPLE_CAP = 1000
+RQ3_PLOT_SEED = 42
+RQ3_RADIUS_TOL = 1e-5
+RQ3_TRACE_KEYS = ("error", "integral", "alpha_des", "alpha_safe", "alpha")
+
+
+def rq3_payload(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return None, str(exc)
+    if not isinstance(data, dict) or data.get("kind") not in ("rq3", "rq3_decode_log"):
+        return None, "RQ3 结果不是一份解码日志"
+    return data, ""
+
+
+def _rq3_level(concept_id, fallback=""):
+    text = str(concept_id or fallback or "")
+    upper = text.upper()
+    if upper.startswith("L1"):
+        return "L1"
+    if upper.startswith("L2"):
+        return "L2"
+    if upper.startswith("L3"):
+        return "L3"
+    return str(fallback or "")
+
+
+def _rq3_domain(payload, repo_path=""):
+    text = " ".join([
+        str((payload or {}).get("dataset") or ""),
+        str(repo_path or ""),
+    ])
+    for name in RQ3_DOMAINS:
+        if name in text:
+            return name
+    return str((payload or {}).get("dataset") or "")
+
+
+def _rq3_method(payload, fallback=""):
+    method = str((payload or {}).get("method") or fallback or "").strip().lower()
+    if method in ("diffmean",):
+        return "caa"
+    if method in ("gatesteer", "gate-steer"):
+        return "gate_steer"
+    return method
+
+
+def _rq3_float(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(number) or math.isinf(number):
+        return None
+    return number
+
+
+def _rq3_concept_meta(concept, domain):
+    concept_id = concept.get("concept_id")
+    name = concept.get("concept_name")
+    return {
+        "concept_id": concept_id,
+        "concept_name": name if isinstance(name, str) else "",
+        "level": _rq3_level(concept_id, concept.get("level")),
+        "domain": concept.get("domain") or domain,
+    }
+
+
+def _rq3_distances(concept, concept_ids=None):
+    if concept_ids is not None and str(concept.get("concept_id")) not in concept_ids:
+        return []
+    values = []
+    for sample in concept.get("samples") or []:
+        if not isinstance(sample, dict):
+            continue
+        for item in sample.get("distances") or []:
+            number = _rq3_float(item)
+            if number is not None:
+                values.append(number)
+    return values
+
+
+def _rq3_sample(values, seed=RQ3_PLOT_SEED):
+    clean = [item for item in values if item is not None]
+    total = len(clean)
+    if total > RQ3_SAMPLE_CAP:
+        picked = random.Random(seed).sample(clean, RQ3_SAMPLE_CAP)
+    else:
+        picked = list(clean)
+    return picked, total
+
+
+def _rq3_violation(distances, radius):
+    if not distances or radius is None:
+        return None
+    limit = float(radius) + RQ3_RADIUS_TOL
+    return sum(1 for item in distances if item > limit) / float(len(distances))
+
+
+def _rq3_density(payload, concept_ids=None, seed=RQ3_PLOT_SEED):
+    values = []
+    for concept in payload.get("concepts") or []:
+        if isinstance(concept, dict):
+            values.extend(_rq3_distances(concept, concept_ids))
+    picked, total = _rq3_sample(values, seed=seed)
+    radius = _rq3_float(payload.get("R"))
+    return {
+        "distances": picked,
+        "violation_rate": _rq3_violation(picked, radius),
+        "n_sampled": len(picked),
+        "n_total": total,
+    }
+
+
+def _rq3_mean_std(values):
+    clean = [item for item in values if item is not None]
+    if not clean:
+        return None, None
+    mean = sum(clean) / float(len(clean))
+    variance = sum((item - mean) ** 2 for item in clean) / float(len(clean))
+    return mean, math.sqrt(variance)
+
+
+def _rq3_trace(concept, max_steps=64):
+    buckets = {key: [[] for _ in range(max_steps)] for key in RQ3_TRACE_KEYS}
+    for sample in concept.get("samples") or []:
+        if not isinstance(sample, dict):
+            continue
+        trace = sample.get("trace") or {}
+        for key in RQ3_TRACE_KEYS:
+            series = trace.get(key) or []
+            for index, value in enumerate(series[:max_steps]):
+                number = _rq3_float(value)
+                if number is not None:
+                    buckets[key][index].append(number)
+    steps = []
+    summary = {"steps": steps}
+    last = 0
+    for index in range(max_steps):
+        if any(buckets[key][index] for key in RQ3_TRACE_KEYS):
+            last = index + 1
+    for index in range(last):
+        steps.append(index + 1)
+    for key in RQ3_TRACE_KEYS:
+        means = []
+        stds = []
+        for index in range(last):
+            mean, std = _rq3_mean_std(buckets[key][index])
+            means.append(mean)
+            stds.append(std)
+        summary[key] = {"mean": means, "std": stds}
+    return summary
+
+
+def _rq3_fig4b(payload):
+    domain = _rq3_domain(payload)
+    picked = {}
+    for concept in payload.get("concepts") or []:
+        if not isinstance(concept, dict):
+            continue
+        level = _rq3_level(concept.get("concept_id"), concept.get("level"))
+        concept_domain = str(concept.get("domain") or domain)
+        if level not in ("L1", "L3"):
+            continue
+        if concept_domain and concept_domain != "language_features":
+            continue
+        if not concept_domain and domain and domain != "language_features":
+            continue
+        if level in picked:
+            continue
+        trace = _rq3_trace(concept)
+        trace["concept_id"] = concept.get("concept_id")
+        trace["concept_name"] = concept.get("concept_name") if isinstance(concept.get("concept_name"), str) else ""
+        picked[level] = trace
+    return picked
+
+
+def rq3_public_summary(payload, repo_path=""):
+    domain = _rq3_domain(payload, repo_path)
+    method = _rq3_method(payload)
+    concepts = []
+    for concept in payload.get("concepts") or []:
+        if isinstance(concept, dict) and concept.get("concept_id") not in (None, ""):
+            concepts.append(_rq3_concept_meta(concept, domain))
+    summary = {
+        "kind": "rq3_decode_log",
+        "method": method,
+        "model": payload.get("model") or "",
+        "layer": payload.get("layer"),
+        "dataset": domain or payload.get("dataset") or "",
+        "R": _rq3_float(payload.get("R")),
+        "hparams": payload.get("hparams") if isinstance(payload.get("hparams"), dict) else {},
+        "concepts": concepts,
+        "fig4a": _rq3_density(payload),
+    }
+    if method == "gate_steer":
+        summary["fig4b"] = _rq3_fig4b(payload)
+    return summary
+
+
+def _rq3_pick_concepts(payloads, seed=RQ3_PLOT_SEED):
+    cells = {}
+    available = []
+    seen = set()
+    for payload in payloads:
+        domain = _rq3_domain(payload)
+        for concept in payload.get("concepts") or []:
+            if not isinstance(concept, dict) or concept.get("concept_id") in (None, ""):
+                continue
+            meta = _rq3_concept_meta(concept, domain)
+            key = (str(meta.get("domain") or ""), str(meta.get("concept_id")))
+            if key in seen:
+                continue
+            seen.add(key)
+            available.append(meta)
+            cell = (meta.get("domain"), meta.get("level"))
+            if cell[0] in RQ3_DOMAINS and cell[1] in RQ3_LEVELS:
+                cells.setdefault(cell, []).append(meta)
+    complete = all(cells.get((domain, level)) for domain in RQ3_DOMAINS for level in RQ3_LEVELS)
+    if not complete:
+        return available
+    rng = random.Random(seed)
+    picked = []
+    for domain in RQ3_DOMAINS:
+        for level in RQ3_LEVELS:
+            options = sorted(cells[(domain, level)], key=lambda item: str(item.get("concept_id")))
+            picked.append(rng.choice(options))
+    return picked
+
+
+def _rq3_generation_index(log_paths):
+    indexed = {}
+    for log_path in log_paths:
+        folder = Path(log_path).parent
+        payload = None
+        for name in (
+            "all_generation_results_generation.json",
+            "all_generation_results_test.json",
+            "all_generation_results.json",
+        ):
+            path = folder / name
+            if not path.is_file():
+                continue
+            try:
+                with path.open("r", encoding="utf-8") as handle:
+                    payload = json.load(handle)
+            except (OSError, ValueError, json.JSONDecodeError):
+                payload = None
+            if payload is not None:
+                break
+        if not isinstance(payload, list):
+            continue
+        for concept in payload:
+            if not isinstance(concept, dict):
+                continue
+            concept_id = str(concept.get("concept_id") or "")
+            for item in concept.get("generated_results") or []:
+                if not isinstance(item, dict):
+                    continue
+                question = str(item.get("input") or item.get("question") or "")
+                pred = item.get("pred")
+                if isinstance(pred, list):
+                    text = pred[0] if pred else ""
+                else:
+                    text = pred or ""
+                indexed[(concept_id, question)] = str(text)
+    return indexed
+
+
+def _rq3_combine_payloads(entries):
+    if not entries:
+        return None
+    combined = dict(entries[0]["payload"])
+    concepts = []
+    for entry in entries:
+        payload = entry["payload"]
+        domain = _rq3_domain(payload, str(entry.get("path") or ""))
+        for concept in payload.get("concepts") or []:
+            if not isinstance(concept, dict):
+                continue
+            item = dict(concept)
+            if not item.get("domain"):
+                item["domain"] = domain
+            concepts.append(item)
+        if combined.get("R") is None and payload.get("R") is not None:
+            combined["R"] = payload.get("R")
+    combined["concepts"] = concepts
+    return combined
+
+
+def _rq3_gate_tokens(payload, concept_id, question):
+    for concept in payload.get("concepts") or []:
+        if str(concept.get("concept_id")) != str(concept_id):
+            continue
+        for sample in concept.get("samples") or []:
+            if not isinstance(sample, dict):
+                continue
+            sample_question = str(sample.get("question") or sample.get("input") or "")
+            if sample_question == str(question) or not question:
+                return sample.get("gate_tokens") or []
+    return []
+
+
+def rq3_merge_payload(entries):
+    grouped = {method: [] for method in RQ3_METHODS}
+    for entry in entries:
+        method = _rq3_method(entry.get("payload"), entry.get("method"))
+        if method in grouped:
+            grouped[method].append(entry)
+    if any(not grouped[method] for method in RQ3_METHODS):
+        return None
+    combined = {method: _rq3_combine_payloads(grouped[method]) for method in RQ3_METHODS}
+    payloads = [combined[method] for method in RQ3_METHODS]
+    concepts = _rq3_pick_concepts(payloads)
+    concept_ids = {str(item.get("concept_id")) for item in concepts}
+    radius = None
+    fig4a = {}
+    for method in RQ3_METHODS:
+        payload = combined[method]
+        if radius is None:
+            radius = _rq3_float(payload.get("R"))
+        fig4a[method] = _rq3_density(payload, concept_ids=concept_ids)
+    examples = []
+    generation_maps = {
+        method: _rq3_generation_index([entry["path"] for entry in grouped[method]])
+        for method in RQ3_METHODS
+    }
+    gate_payload = combined["gate_steer"]
+    for concept in concepts:
+        concept_id = str(concept.get("concept_id"))
+        questions = []
+        for key in generation_maps["gate_steer"]:
+            if key[0] == concept_id:
+                questions.append(key[1])
+        if not questions:
+            for sample_concept in gate_payload.get("concepts") or []:
+                if str(sample_concept.get("concept_id")) != concept_id:
+                    continue
+                for sample in sample_concept.get("samples") or []:
+                    if isinstance(sample, dict):
+                        questions.append(str(sample.get("question") or ""))
+        for question in questions:
+            vanilla = generation_maps["vanilla"].get((concept_id, question), "")
+            caa = generation_maps["caa"].get((concept_id, question), "")
+            gate = generation_maps["gate_steer"].get((concept_id, question), "")
+            if not gate:
+                for sample_concept in gate_payload.get("concepts") or []:
+                    if str(sample_concept.get("concept_id")) != concept_id:
+                        continue
+                    for sample in sample_concept.get("samples") or []:
+                        if isinstance(sample, dict) and str(sample.get("question") or "") == question:
+                            gate = str(sample.get("pred") or "")
+            if not (vanilla or caa or gate):
+                continue
+            examples.append({
+                "domain": concept.get("domain") or "",
+                "concept_id": concept.get("concept_id"),
+                "question": question,
+                "vanilla": vanilla,
+                "caa": caa,
+                "gate_steer": gate,
+                "gate_tokens": _rq3_gate_tokens(gate_payload, concept_id, question),
+            })
+            if len(examples) >= 4:
+                break
+        if len(examples) >= 4:
+            break
+    return {
+        "methods": list(RQ3_METHODS),
+        "R": radius,
+        "concepts": concepts,
+        "fig4a": fig4a,
+        "fig4b": _rq3_fig4b(gate_payload),
+        "examples": examples[:4],
+        "hparams": {
+            "vanilla": combined["vanilla"].get("hparams") or {},
+            "caa": combined["caa"].get("hparams") or {},
+            "gate_steer": combined["gate_steer"].get("hparams") or {},
+        },
+    }
 
 
 def trust_region_summary(path):
@@ -1090,10 +1496,37 @@ def saved_generation_files():
     return grouped
 
 
+def _attach_rq3_merges(machine_id, public, raw_logs):
+    groups = {}
+    for entry in raw_logs:
+        payload = entry["payload"]
+        model = str(payload.get("model") or entry.get("model") or "")
+        layer = str(payload.get("layer") if payload.get("layer") is not None else entry.get("layer") or "")
+        key = (model, layer)
+        groups.setdefault(key, []).append(entry)
+    merges = {}
+    for key, entries in groups.items():
+        ordered = sorted(entries, key=lambda item: str(item.get("job_id") or ""), reverse=True)
+        merge = rq3_merge_payload(ordered)
+        if merge:
+            merges[key] = merge
+    if not merges:
+        return
+    for row in public:
+        if not row.get("rq3"):
+            continue
+        model = str(row.get("model") or "")
+        layer = str(row.get("layer") if row.get("layer") is not None else "")
+        merge = merges.get((model, layer))
+        if merge:
+            row["rq3_merge"] = merge
+
+
 def task_output_report():
     machines = []
     for machine_id, files in saved_generation_files().items():
         public = []
+        raw_logs = []
         for item in files:
             row = {
                 "path": item["path"],
@@ -1126,6 +1559,28 @@ def task_output_report():
                         row["layer"] = summary["layer"]
                 if error:
                     row["error"] = error
+            if is_rq3_blob(name):
+                local = BACKUP_ROOT / machine_id / "task_outputs" / item["job_id"] / item["path"]
+                payload, error = rq3_payload(local)
+                if payload:
+                    row["rq3"] = rq3_public_summary(payload, item["path"])
+                    if payload.get("model"):
+                        row["model"] = payload["model"]
+                    if payload.get("layer") is not None:
+                        row["layer"] = payload["layer"]
+                    if payload.get("method"):
+                        row["method"] = payload["method"]
+                    row["exp"] = "rq3"
+                    raw_logs.append({
+                        "payload": payload,
+                        "path": local,
+                        "job_id": item["job_id"],
+                        "method": payload.get("method") or item.get("method"),
+                        "model": row["model"],
+                        "layer": row["layer"],
+                    })
+                if error:
+                    row["error"] = error
             if name.startswith("all_evaluation_results_") and "detial" not in name and "detail" not in name:
                 local = BACKUP_ROOT / machine_id / "task_outputs" / item["job_id"] / item["path"]
                 scores, error, judge_model, judge_base_url = evaluation_scores(local)
@@ -1137,6 +1592,7 @@ def task_output_report():
                 if error:
                     row["error"] = error
             public.append(row)
+        _attach_rq3_merges(machine_id, public, raw_logs)
         machines.append({"machine_id": machine_id, "files": public})
     return {"machines": machines}
 

@@ -19,6 +19,8 @@ class BaseVectorApplier:
         self.tokenizer = None
         self.processor = None
         self.device = None
+        self.decode_logger = None
+        self.last_decode_samples = []
         
     def _load_model(self):
         if self.model is None:
@@ -119,6 +121,7 @@ class BaseVectorApplier:
                 generation_data_size = -1
             dataset = datasets[generation_data_name][:generation_data_size] if generation_data_size > 0 else datasets[generation_data_name]
             
+            self.last_decode_samples = []
             if self.model.VLLM_model is not None:
                 from vllm import SamplingParams
                 vllm_sampling_params = SamplingParams(
@@ -226,13 +229,23 @@ class BaseVectorApplier:
                                 self.model.set_from_positions(instr_pos)
                             if hasattr(self.model, "reset_gate_steer_state"):
                                 self.model.reset_gate_steer_state()
+                            if self.decode_logger is not None:
+                                self.decode_logger.begin_sample(item)
                             output = self.model.model.generate(**inputs, **generation_params)
                             if hasattr(self.model, "reset_gate_steer_state"):
                                 self.model.reset_gate_steer_state()
                             current_output.append(self.tokenizer.decode(output[0], skip_special_tokens=False))
-                            output=output[0][inputs['input_ids'].shape[1]:]
-                            text = self.tokenizer.decode(output, skip_special_tokens=True)
+                            new_ids = output[0][inputs['input_ids'].shape[1]:]
+                            text = self.tokenizer.decode(new_ids, skip_special_tokens=True)
                             current_preds.append(text)
+                            if self.decode_logger is not None:
+                                sample = self.decode_logger.end_sample(
+                                    text,
+                                    new_ids.tolist() if hasattr(new_ids, "tolist") else list(new_ids),
+                                    self.tokenizer,
+                                )
+                                if sample is not None:
+                                    self.last_decode_samples.append(sample)
                     preds.append(current_preds)
                     complete_output.append(current_output)
 

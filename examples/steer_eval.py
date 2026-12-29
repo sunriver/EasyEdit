@@ -11,6 +11,7 @@ from steer.evaluate.evaluate import Evaluator
 import os
 
 from steer.utils.steer_eval_utils import color, process_orig, evaluate_steer_eval, evaluate_steer_eval_parallel, eval_parallel_enabled, load_steer_eval_datasets, get_prompt
+from steer.utils.rq3_decode_log import maybe_make_logger
 
 MODEL = os.environ.get('EVAL_MODEL') or 'deepseek-flash'
 
@@ -63,6 +64,7 @@ def main(top_cfg: DictConfig):
                 best_multipliers = None
         vectors = None
         loaded_model = None
+        decode_logger = None
         for i, concept_train_data in train_datasets.items():
             if generate_vector:
                 if method == "vanilla":
@@ -141,6 +143,13 @@ def main(top_cfg: DictConfig):
                     print(f"{color.BLUE}{vector_applier.hparams_dict[method]}{color.END}") 
                     vector_applier.apply_vectors()
                 eval_data = eval_datasets[i]
+                if decode_logger is None:
+                    decode_logger = maybe_make_logger(top_cfg, vector_applier)
+                if decode_logger is not None and decode_logger.handle is None and vector_applier.model is not None:
+                    if decode_logger.attach(vector_applier.model):
+                        vector_applier.decode_logger = decode_logger
+                    else:
+                        decode_logger = None
                 # Generate results using the vector applier
                 generated_results = vector_applier.generate(
                 {
@@ -148,6 +157,12 @@ def main(top_cfg: DictConfig):
                 },
                 save_results=False
                 )
+                if decode_logger is not None:
+                    decode_logger.add_concept(
+                        i,
+                        concept_train_data[0]['concept'],
+                        list(getattr(vector_applier, "last_decode_samples", []) or []),
+                    )
                 
                 save_data = {
                     'concept_id': i,
@@ -176,6 +191,10 @@ def main(top_cfg: DictConfig):
                 json.dump(all_generation_results, f, indent=2, ensure_ascii=False)
         
             print(f"All generate results saved to files: {generation_file_path}")
+            if decode_logger is not None:
+                decode_logger.save()
+                decode_logger.detach()
+                vector_applier.decode_logger = None
     
     #########################################################
 

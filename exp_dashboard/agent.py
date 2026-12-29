@@ -413,6 +413,8 @@ def generation_file_wanted(path):
         return True
     if name.startswith("tmp_generation_results_"):
         return True
+    if name == "rq3_decode_log.json":
+        return True
     return "scores" in name
 
 
