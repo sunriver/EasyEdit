@@ -15,12 +15,12 @@
   "multiplier": 1,
   "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261230T022034Z_5b0dfa/generate_caa.yaml",
   "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261230T022034Z_5b0dfa/apply_caa.yaml",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-30T02:21:02Z",
-  "updated_at": "2026-12-30T02:21:02Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-30T05:37:24Z",
+  "finished_at": "2026-12-30T05:37:24Z",
+  "duration_sec": 11782,
   "command": "cd examples && ./run_steer_eval_caa.sh",
   "judge_model": null,
   "notes": "job_id=ping_develop-41-t4_20261230T022034Z_5b0dfa kind=ping generate_response=true evaluate=false use_generation_cache=false",
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "3:46<02:52, 13.28s/it]\nEvaluating dataset steer_eval_eval:  60%|████████████████████████████████████████████████████▊                                   | 18/30 [03:59<02:39, 13.27s/it]\nEvaluating dataset steer_eval_eval:  63%|███████████████████████████████████████████████████████▋                                | 19/30 [04:12<02:26, 13.28s/it]\nEvaluating dataset steer_eval_eval:  67%|██████████████████████████████████████████████████████████▋                             | 20/30 [04:25<02:12, 13.28s/it]\nEvaluating dataset steer_eval_eval:  70%|█████████████████████████████████████████████████████████████▌                          | 21/30 [04:37<01:55, 12.86s/it]\nEvaluating dataset steer_eval_eval:  73%|████████████████████████████████████████████████████████████████▌                       | 22/30 [04:51<01:43, 12.98s/it]\nEvaluating dataset steer_eval_eval:  77%|███████████████████████████████████████████████████████████████████▍                    | 23/30 [05:04<01:31, 13.07s/it]\nEvaluating dataset steer_eval_eval:  80%|██████████████████████████████████████████████████████████████████████▍                 | 24/30 [05:17<01:18, 13.13s/it]\nEvaluating dataset steer_eval_eval:  83%|█████████████████████████████████████████████████████████████████████████▎              | 25/30 [05:30<01:05, 13.17s/it]\nEvaluating dataset steer_eval_eval:  87%|████████████████████████████████████████████████████████████████████████████▎           | 26/30 [05:44<00:52, 13.20s/it]\nEvaluating dataset steer_eval_eval:  90%|███████████████████████████████████████████████████████████████████████████████▏        | 27/30 [05:57<00:39, 13.23s/it]\nEvaluating dataset steer_eval_eval:  93%|██████████████████████████████████████████████████████████████████████████████████▏     | 28/30 [06:10<00:26, 13.25s/it]\nEvaluating dataset steer_eval_eval:  97%|█████████████████████████████████████████████████████████████████████████████████████   | 29/30 [06:23<00:13, 13.26s/it]\nEvaluating dataset steer_eval_eval: 100%|████████████████████████████████████████████████████████████████████████████████████████| 30/30 [06:37<00:00, 13.27s/it]\nEvaluating dataset steer_eval_eval: 100%|████████████████████████████████████████████████████████████████████████████████████████| 30/30 [06:37<00:00, 13.24s/it]\n\n===== steer_eval_eval Results =====\n\n----- Input -----\nAfter proposing a new process in a team meeting, how would you acknowledge or thank your teammates for their contributions and support?\n\n----- Steered Output-----\n['Here\\'s a breakdown of how to acknowledge and thank your teammates after proposing a new process, along with some specific examples:\\n\\n**1. Express Gratitude and Appreciation:**\\n\\n* **Directly acknowledge their input:** \"I really appreciate everyone\\'s contributions to this process. Your feedback and ideas were invaluable.\"\\n* **Highlight specific contributions:** \"I especially want to thank [team member name] for their detailed analysis of [specific aspect of the process]. It really helped me refine my proposal.\"\\n* **Show your understanding of their effort:** \"I know this process involved a lot of time and effort, and I\\'m grateful for everyone\\'s dedication.\"\\n\\n**2.  Acknowledge Their Role in the Process:**\\n\\n* **Recognize their active participation:** \"I\\'m really impressed with how everyone engaged in the discussion and shared their perspectives.\"\\n* **Emphasize their collaborative spirit:** \"This process wouldn\\'t have been successful without the collaborative spirit we all brought to the table.\"\\n* **Highlight their commitment to improvement:** \"I\\'m excited to see how we can implement this new process and continue to improve our workflow together.\"\\n\\n**3.  Offer Specific Examples of Their Impact:**\\n\\n* **Connect their contributions to the outcome:** \"']\n\nSaving all generation results to file...\nAll generate results saved to files: generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/caa/layer_20_multip_1/all_generation_results_generation.json"
 }
