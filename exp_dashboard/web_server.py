@@ -49,6 +49,7 @@ TEST_GENERATION_NAMES = (
 )
 HPARAM_ROOT = REPO_ROOT / "hparams" / "Steer" / "experiment_hparams" / "steer_eval"
 HPARAM_METHODS = ("vanilla", "prompt", "caa", "reps", "gate_steer")
+HPARAM_FILE_RE = re.compile(r"^(generate|apply)_(vanilla|prompt|caa|reps|gate_steer)\.yaml$")
 EVAL_DATASETS = ("language_features", "personality", "sentiment")
 EVAL_LEVELS = ("L1", "L2", "L3")
 EVAL_DATASET_RE = re.compile(r"SteerEval/(language_features|personality|sentiment)(?:/|$)")
@@ -180,6 +181,42 @@ def hparam_templates(model, method):
         "generate": generate_path.read_text(encoding="utf-8"),
         "apply": apply_path.read_text(encoding="utf-8"),
     }
+
+
+def job_hparams(job_id):
+    job_id = str(job_id or "").strip()
+    if not JOB_ID_RE.match(job_id):
+        raise JobNotPublished(400, {"ok": False, "error": "任务编号不合法"})
+    root = JOB_CONFIG_ROOT.resolve()
+    folder = (root / job_id).resolve()
+    if folder == root or root not in folder.parents:
+        raise JobNotPublished(400, {"ok": False, "error": "任务编号不合法"})
+    if not folder.is_dir():
+        raise JobNotPublished(404, {"ok": False, "error": "本机没有这份配置"})
+    payload = {
+        "ok": True,
+        "job_id": job_id,
+        "generate_name": "",
+        "apply_name": "",
+        "generate": "",
+        "apply": "",
+    }
+    for path in sorted(folder.iterdir()):
+        if not path.is_file() or not HPARAM_FILE_RE.match(path.name):
+            continue
+        resolved = path.resolve()
+        if resolved.parent != folder:
+            continue
+        text = path.read_text(encoding="utf-8")
+        if path.name.startswith("generate_"):
+            payload["generate_name"] = path.name
+            payload["generate"] = text
+        elif path.name.startswith("apply_"):
+            payload["apply_name"] = path.name
+            payload["apply"] = text
+    if not payload["generate"] and not payload["apply"]:
+        raise JobNotPublished(404, {"ok": False, "error": "本机没有这份配置"})
+    return payload
 
 
 def clean_hparam_text(raw, method, label):
@@ -1866,6 +1903,10 @@ class Handler(BaseHTTPRequestHandler):
                 model = (query.get("model") or [""])[0]
                 method = (query.get("method") or [""])[0]
                 self._json(200, hparam_templates(model, method))
+            elif path == "/api/job-hparams":
+                query = parse_qs(urlparse(self.path).query)
+                job_id = (query.get("job_id") or [""])[0]
+                self._json(200, job_hparams(job_id))
             elif path == "/api/machines":
                 self._json(200, {"machines": list_machine_ids()})
             elif path == "/api/results":

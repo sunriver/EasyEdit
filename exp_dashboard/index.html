@@ -40,6 +40,10 @@
   th { color: #5a677d; font-size: 12px; }
   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .job-id { min-height: 36px; padding: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; }
+  .hparam-tip-host { position: relative; }
+  .hparam-tip-host .job-id { cursor: help; color: #0f766e; }
+  .hparam-tip { display: none; position: absolute; z-index: 20; left: 0; top: calc(100% - 4px); min-width: 280px; max-width: min(420px, 70vw); max-height: 280px; overflow: auto; margin: 0; padding: 8px 10px; background: #162032; color: #f8fafc; border-radius: 8px; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.45; white-space: pre; }
+  .hparam-tip-host:hover .hparam-tip, .hparam-tip-host:focus-within .hparam-tip { display: block; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
   .card { background: #f4f7fb; border-radius: 8px; padding: 10px 12px; }
   .card span { display: block; color: #5a677d; font-size: 12px; }
@@ -317,6 +321,7 @@ function defaultMultiplier(command) {
 
 let hparamReady = false;
 let hparamRequest = 0;
+let hparamTipRequest = 0;
 
 async function loadHparamFiles() {
   const request = ++hparamRequest;
@@ -668,8 +673,38 @@ function canRunEvalOnly(shard) {
   return hasGen && !hasScores;
 }
 
+function flagText(shard, key) {
+  const value = noteTag(shard, key).toLowerCase();
+  if (value === "true" || value === "1" || value === "yes" || value === "on") return "是";
+  if (value === "false" || value === "0" || value === "no" || value === "off") return "否";
+  return "未记录";
+}
+
+async function loadTaskHparamTips(jobId, tipHosts) {
+  const request = ++hparamTipRequest;
+  const missing = "本机没有这份配置";
+  try {
+    const response = await fetch("/api/job-hparams?job_id=" + encodeURIComponent(jobId || ""));
+    const data = await response.json();
+    if (request !== hparamTipRequest) return;
+    if (!response.ok || !data || data.ok === false) {
+      const message = (data && data.error) || missing;
+      if (tipHosts.generate) tipHosts.generate.textContent = message;
+      if (tipHosts.apply) tipHosts.apply.textContent = message;
+      return;
+    }
+    if (tipHosts.generate) tipHosts.generate.textContent = data.generate || missing;
+    if (tipHosts.apply) tipHosts.apply.textContent = data.apply || missing;
+  } catch (err) {
+    if (request !== hparamTipRequest) return;
+    if (tipHosts.generate) tipHosts.generate.textContent = missing;
+    if (tipHosts.apply) tipHosts.apply.textContent = missing;
+  }
+}
+
 function fillTask(shard) {
   currentTaskShard = shard;
+  hparamTipRequest += 1;
   const targetJob = noteTag(shard, "target_job_id");
   const fields = [
     ["任务编号", taskId(shard)],
@@ -680,6 +715,9 @@ function fillTask(shard) {
     ["dataset", shard.domain || shard.dataset],
     ["method", shard.method],
     ["multiplier", shard.multiplier],
+    ["生成文本", flagText(shard, "generate_response")],
+    ["自动评分", flagText(shard, "evaluate")],
+    ["生成缓存", flagText(shard, "use_generation_cache")],
     ["评分", evalStatusText(shard)],
     ["评分状态", evalStatusLabel(remoteEvalState(shard)) || "未开始"],
     ["评分模型", judgeMetaText(shard, "judge_model", "eval_model")],
@@ -687,8 +725,8 @@ function fillTask(shard) {
     ["状态", statusLabel(displayStatus(shard))],
     ["时间", shard.updated_at || shard.finished_at || shard.started_at]
   ];
-  if (shard.train_hparam) fields.splice(8, 0, ["生成配置", shard.train_hparam]);
-  if (shard.apply_hparam) fields.splice(shard.train_hparam ? 9 : 8, 0, ["应用配置", shard.apply_hparam]);
+  if (shard.train_hparam) fields.splice(11, 0, ["生成配置", shard.train_hparam, "generate"]);
+  if (shard.apply_hparam) fields.splice(shard.train_hparam ? 12 : 11, 0, ["应用配置", shard.apply_hparam, "apply"]);
   if (targetJob) {
     const statusAt = fields.findIndex((field) => field[0] === "状态");
     fields.splice(statusAt < 0 ? fields.length : statusAt, 0, ["原任务", targetJob]);
@@ -699,6 +737,7 @@ function fillTask(shard) {
   }
   const root = document.getElementById("taskFields");
   root.innerHTML = "";
+  const tipHosts = {};
   fields.forEach((field) => {
     const box = document.createElement("div");
     const label = document.createElement("label");
@@ -708,8 +747,18 @@ function fillTask(shard) {
     value.textContent = field[1] == null ? "" : String(field[1]);
     box.appendChild(label);
     box.appendChild(value);
+    if (field[2] === "generate" || field[2] === "apply") {
+      box.className = "hparam-tip-host";
+      box.tabIndex = 0;
+      const tip = document.createElement("pre");
+      tip.className = "hparam-tip";
+      tip.textContent = "正在读取配置…";
+      box.appendChild(tip);
+      tipHosts[field[2]] = tip;
+    }
     root.appendChild(box);
   });
+  if (tipHosts.generate || tipHosts.apply) loadTaskHparamTips(taskId(shard), tipHosts);
   const trust = isTrustTask(shard);
   const showActions = !trust && displayStatus(shard) === "completed" && hasArchivedGeneration(shard);
   document.getElementById("taskActions").classList.toggle("hidden", !showActions);
