@@ -452,6 +452,16 @@ function owningProcesses(shard) {
   return rows;
 }
 
+function probeSkippedOwns(shard) {
+  if (!remoteProbe || !remoteProbe.probe_skipped || !shard) return false;
+  if (remoteProbe.machine_id && shard.machine_id && remoteProbe.machine_id !== shard.machine_id) return false;
+  const id = taskId(shard);
+  const ids = remoteProbe.running_job_ids || [];
+  if (id && ids.indexOf(id) >= 0) return true;
+  const requestId = String((shard && shard.eval_request_id) || "");
+  return Boolean(requestId && ids.indexOf(requestId) >= 0);
+}
+
 function displayStatus(shard) {
   const raw = (shard && shard.status) || "";
   if (!remoteProbe || remoteProbe.ok === false) {
@@ -459,7 +469,7 @@ function displayStatus(shard) {
     if (raw !== "running") return raw;
     return "running";
   }
-  if (owningProcesses(shard).length) return "running";
+  if (owningProcesses(shard).length || (raw === "running" && probeSkippedOwns(shard))) return "running";
   if (raw === "completed" || raw === "failed" || raw === "interrupted") return raw;
   if (raw !== "running") return raw;
   return "interrupted";
@@ -1024,7 +1034,7 @@ function appendRateTable(root, rows) {
   root.appendChild(rateTable);
 }
 
-function appendTraceBlock(root, fig4b) {
+function appendTraceBlock(root, fig4b, dataset) {
   const fig4bTitle = document.createElement("h3");
   fig4bTitle.textContent = "图 4b GateSteer 门控轨迹";
   root.appendChild(fig4bTitle);
@@ -1036,12 +1046,13 @@ function appendTraceBlock(root, fig4b) {
     const trace = (fig4b || {})[level];
     const label = document.createElement("p");
     label.className = "paper-note";
+    const domainName = domainLabel((trace && trace.domain) || dataset || "") || "当前领域";
     if (!trace) {
-      label.textContent = "Language Features " + level + " 轨迹尚未收集";
+      label.textContent = domainName + " " + level + " 轨迹尚未收集";
       root.appendChild(label);
       return;
     }
-    label.textContent = "Language Features " + level + " · " + (trace.concept_id || "") + " · " + (trace.concept_name || "");
+    label.textContent = domainName + " " + level + " · " + (trace.concept_id || "") + " · " + (trace.concept_name || "");
     root.appendChild(label);
     root.insertAdjacentHTML("beforeend", renderTraceChart(trace, "图 4b " + level));
   });
@@ -1123,8 +1134,8 @@ function renderDecodeLog(shard) {
     formatRate((payload.fig4a || {}).violation_rate) + "（抽样 " + String((payload.fig4a || {}).n_sampled || 0) + " / " + String((payload.fig4a || {}).n_total || 0) + "）"
   ]]);
 
-  if (methodId === "gate_steer" && (String(payload.dataset || "").indexOf("language_features") >= 0 || ((payload.fig4b || {}).L1 || (payload.fig4b || {}).L3))) {
-    appendTraceBlock(root, payload.fig4b || {});
+  if (methodId === "gate_steer" && ((payload.fig4b || {}).L1 || (payload.fig4b || {}).L3)) {
+    appendTraceBlock(root, payload.fig4b || {}, payload.dataset);
   }
 
   const merge = file && file.rq3_merge;
@@ -2453,7 +2464,7 @@ function liveRemoteEvalProbe(machineId) {
     running_job_id: requestId,
     running_job_ids: requestId ? [requestId] : [],
     detail: jobId ? ("远程正在评分：" + jobId) : "远程正在评分",
-    processes: [],
+    processes: requestId ? [{pid: "", started_at: "", command: "remote-eval", job_ids: [requestId, jobId].filter(Boolean)}] : [],
     live_files: [],
     terminal: "1",
     probe_skipped: true

@@ -76,8 +76,19 @@ def get_grouped_data_by_concept_id(dataset):
     return grouped_data
 
 
+def _resolve_config_path(config_path: str) -> str:
+    if os.path.isabs(config_path) or os.path.exists(config_path):
+        return config_path
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    fallback = os.path.join(repo_root, config_path)
+    if os.path.exists(fallback):
+        return fallback
+    return config_path
+
+
 class DatasetLoader:
     def __init__(self, config_path: str = "hparams/Steer/dataset_format.yaml"):
+        config_path = _resolve_config_path(config_path)
         with open(config_path, 'r') as f:
             self.format_config = yaml.safe_load(f)
             

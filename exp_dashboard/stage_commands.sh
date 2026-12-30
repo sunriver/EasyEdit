@@ -39,14 +39,15 @@ Usage: ./exp_dashboard/stage_commands.sh <subcommand> [arg]
 
 Stage 0 (T4 16GB, Gemma-2-2B-it Layer 20, float16):
   stage0_tr                          Precompute 2B Mahalanobis trust region (r_max=128)
-  stage0_caa                         Run 2B language_features CAA vector + valid/test eval
-  stage0_variant <variant>           Run 2B LF ablation variant:
+  stage0_caa                         Run 2B personality CAA vector + valid/test eval
+  stage0_variant <variant>           Run 2B Personality ablation variant:
                                      gate_steer | gate_steer_no_tr | gate_steer_no_ki | gate_steer_l2 | gate_steer_pos
-  stage0_sensitivity                 Run 2B LF q/r sensitivity sweep (Figure 5)
+  stage0_sensitivity                 Run 2B Personality q/r sensitivity sweep (Figure 5)
 
 Stage 1A (T4 16GB, Gemma-2-2B-it Layer 20, float16):
   stage1a_domain <domain>            Run 6-row main table on domain (language_features|personality|sentiment)
   stage1a_rq2                        Run 2B MMLU 570 + offline PPL/rep-3 (Table 5 2B column)
+  stage1a_plugplay                   Run 2B Personality single-domain plug-and-play (CAA/RePS/SPLIT + GateSteer)
 
 Stage 1B (24G-48G GPU, Qwen2.5-7B-Instruct Layer 14, bfloat16):
   stage1b_tr                         Precompute 7B Mahalanobis trust region (r=64)
@@ -55,7 +56,7 @@ Stage 1B (24G-48G GPU, Qwen2.5-7B-Instruct Layer 14, bfloat16):
 
 Stage 2 (24G-48G GPU, Qwen2.5-7B-Instruct Layer 14, bfloat16):
   stage2_rq2                         Run 7B 9-concept MMLU 570 + 4-level stress curve + PPL/rep-3
-  stage2_plugplay                    Run 7B LF single-domain plug-and-play (CAA/RePS/SPLIT + GateSteer)
+  stage2_plugplay                    Alias of stage1a_plugplay (2B Personality plug-and-play)
   stage2_latency                     Run 7B latency (ms/token) & extra VRAM (MB) benchmark (Table 8)
 
 Environment flags:
@@ -83,45 +84,45 @@ case "${SUBCMD}" in
     ;;
 
   stage0_caa)
-    EVAL_DIR="${REPO_ROOT}/examples/generation/gemma-2-2b-it/SteerEval/language_features/${GEN_OUT_2B}/caa/layer_20_multip_0"
+    EVAL_DIR="${REPO_ROOT}/examples/generation/gemma-2-2b-it/SteerEval/personality/${GEN_OUT_2B}/caa/layer_20_multip_0"
     "${RUNNER}" "${EXTRA_RUNNER_ARGS[@]}" \
-      --stage stage0 --task-key stage0__2b_lf_ablation_caa \
-      --model gemma-2-2b-it --layer 20 --domain language_features --method caa \
+      --stage stage0 --task-key stage0__2b_personality_ablation_caa \
+      --model gemma-2-2b-it --layer 20 --domain personality --method caa \
       --eval-dir "${EVAL_DIR}" --expected-concepts 24 \
-      -- bash -c "cd '${REPO_ROOT}/examples' && ./steer_eval.sh --gpu=${GPU} --model=gemma-2-2b-it --method=caa --dataset=SteerEval/language_features --generate_vector=true --generate_response=false --generate_orig_output=false --evaluate=false --layers=20 --multipliers=0 --exp=test --gen_out_path=${GEN_OUT_2B} --vllm_enable=false && ./steer_eval.sh --gpu=${GPU} --model=gemma-2-2b-it --method=caa --dataset=SteerEval/language_features --generate_vector=false --generate_response=true --generate_orig_output=false --evaluate=true --layers=20 --use_best_multip=true --exp=test --gen_out_path=${GEN_OUT_2B} --vllm_enable=false"
+      -- bash -c "cd '${REPO_ROOT}/examples' && ./steer_eval.sh --gpu=${GPU} --model=gemma-2-2b-it --method=caa --dataset=SteerEval/personality --generate_vector=true --generate_response=false --generate_orig_output=false --evaluate=false --layers=20 --multipliers=0 --exp=test --gen_out_path=${GEN_OUT_2B} --vllm_enable=false && ./steer_eval.sh --gpu=${GPU} --model=gemma-2-2b-it --method=caa --dataset=SteerEval/personality --generate_vector=false --generate_response=true --generate_orig_output=false --evaluate=true --layers=20 --use_best_multip=true --exp=test --gen_out_path=${GEN_OUT_2B} --vllm_enable=false"
     ;;
 
   stage0_variant)
     VARIANT="${1:?Missing variant name (e.g. gate_steer, gate_steer_no_tr, gate_steer_no_ki, gate_steer_l2, gate_steer_pos)}"
     case "${VARIANT}" in
-      gate_steer) TASK_KEY="stage0__2b_lf_ablation_gatesteer" ;;
-      gate_steer_no_tr) TASK_KEY="stage0__2b_lf_ablation_no_tr" ;;
-      gate_steer_no_ki) TASK_KEY="stage0__2b_lf_ablation_no_ki" ;;
-      gate_steer_l2) TASK_KEY="stage0__2b_lf_ablation_l2" ;;
-      gate_steer_pos) TASK_KEY="stage0__2b_lf_ablation_pos" ;;
+      gate_steer) TASK_KEY="stage0__2b_personality_ablation_gatesteer" ;;
+      gate_steer_no_tr) TASK_KEY="stage0__2b_personality_ablation_no_tr" ;;
+      gate_steer_no_ki) TASK_KEY="stage0__2b_personality_ablation_no_ki" ;;
+      gate_steer_l2) TASK_KEY="stage0__2b_personality_ablation_l2" ;;
+      gate_steer_pos) TASK_KEY="stage0__2b_personality_ablation_pos" ;;
       *) echo "Unknown variant: ${VARIANT}" >&2; exit 2 ;;
     esac
-    EVAL_DIR="${REPO_ROOT}/examples/generation/gemma-2-2b-it/SteerEval/language_features/${GEN_OUT_2B}/${VARIANT}/layer_20_multip_1"
+    EVAL_DIR="${REPO_ROOT}/examples/generation/gemma-2-2b-it/SteerEval/personality/${GEN_OUT_2B}/${VARIANT}/layer_20_multip_1"
     "${RUNNER}" "${EXTRA_RUNNER_ARGS[@]}" \
       --stage stage0 --task-key "${TASK_KEY}" \
-      --model gemma-2-2b-it --layer 20 --domain language_features --method "${VARIANT}" \
+      --model gemma-2-2b-it --layer 20 --domain personality --method "${VARIANT}" \
       --eval-dir "${EVAL_DIR}" --expected-concepts 24 \
-      -- bash -c "cd '${REPO_ROOT}/examples' && ./steer_eval.sh --gpu=${GPU} --model=gemma-2-2b-it --method=${VARIANT} --dataset=SteerEval/language_features --generate_vector=false --generate_response=true --generate_orig_output=false --evaluate=true --layers=20 --multipliers=1 --exp=test --gen_out_path=${GEN_OUT_2B} --vllm_enable=false"
+      -- bash -c "cd '${REPO_ROOT}/examples' && ./steer_eval.sh --gpu=${GPU} --model=gemma-2-2b-it --method=${VARIANT} --dataset=SteerEval/personality --generate_vector=false --generate_response=true --generate_orig_output=false --evaluate=true --layers=20 --multipliers=1 --exp=test --gen_out_path=${GEN_OUT_2B} --vllm_enable=false"
     ;;
 
   stage0_sensitivity)
     EXTRA_PATH="${REPO_ROOT}/exp_dashboard/raw_inputs/stage0_sensitivity_2b.json"
     "${RUNNER}" "${EXTRA_RUNNER_ARGS[@]}" \
-      --stage stage0 --task-key stage0__2b_lf_sensitivity \
-      --model gemma-2-2b-it --layer 20 --domain language_features --method sensitivity \
+      --stage stage0 --task-key stage0__2b_personality_sensitivity \
+      --model gemma-2-2b-it --layer 20 --domain personality --method sensitivity \
       --extra-json "${EXTRA_PATH}" --expected-concepts 24 \
-      -- bash -c "cd '${REPO_ROOT}/examples' && CUDA_VISIBLE_DEVICES=${GPU} python eval_gatesteer_sensitivity.py --model ../hf_models/gemma-2-2b-it --dtype float16 --layer 20 --dataset SteerEval/language_features --out_json '${EXTRA_PATH}'"
+      -- bash -c "cd '${REPO_ROOT}/examples' && CUDA_VISIBLE_DEVICES=${GPU} python eval_gatesteer_sensitivity.py --model ../hf_models/gemma-2-2b-it --dtype float16 --layer 20 --dataset SteerEval/personality --out_json '${EXTRA_PATH}'"
     ;;
 
   stage1a_domain)
     DOMAIN="${1:?Missing domain (language_features|personality|sentiment)}"
     TASK_KEY="stage1a__2b_${DOMAIN}"
-    [[ "${DOMAIN}" == "language_features" ]] && TASK_KEY="stage1a__2b_lf_remaining"
+    [[ "${DOMAIN}" == "personality" ]] && TASK_KEY="stage1a__2b_personality_remaining"
     EXTRA_PATH="${REPO_ROOT}/exp_dashboard/raw_inputs/stage1a_2b_${DOMAIN}.json"
     "${RUNNER}" "${EXTRA_RUNNER_ARGS[@]}" \
       --stage stage1a --task-key "${TASK_KEY}" \
@@ -137,6 +138,15 @@ case "${SUBCMD}" in
       --model gemma-2-2b-it --layer 20 --domain 9_concepts --method all_6_methods \
       --extra-json "${EXTRA_PATH}" --expected-concepts 9 \
       -- bash -c "cd '${REPO_ROOT}/examples' && CUDA_VISIBLE_DEVICES=${GPU} python eval_gatesteer_rq2.py --model ../hf_models/gemma-2-2b-it --dtype float16 --layer 20 --seed 42 --out_json '${EXTRA_PATH}'"
+    ;;
+
+  stage1a_plugplay|stage2_plugplay)
+    EXTRA_PATH="${REPO_ROOT}/exp_dashboard/raw_inputs/stage1a_2b_plugplay.json"
+    "${RUNNER}" "${EXTRA_RUNNER_ARGS[@]}" \
+      --stage stage1a --task-key stage1a__2b_rq4_plugplay \
+      --model gemma-2-2b-it --layer 20 --domain personality --method plug_and_play \
+      --extra-json "${EXTRA_PATH}" --expected-concepts 24 \
+      -- bash -c "cd '${REPO_ROOT}/examples' && CUDA_VISIBLE_DEVICES=${GPU} python eval_gatesteer_plugplay.py --model ../hf_models/gemma-2-2b-it --dtype float16 --layer 20 --domain personality --out_json '${EXTRA_PATH}'"
     ;;
 
   stage1b_tr)
@@ -173,15 +183,6 @@ case "${SUBCMD}" in
       --model Qwen2.5-7B-Instruct --layer 14 --domain 9_concepts --method all_6_methods \
       --extra-json "${EXTRA_PATH}" --expected-concepts 9 \
       -- bash -c "cd '${REPO_ROOT}/examples' && CUDA_VISIBLE_DEVICES=${GPU} python eval_gatesteer_rq2.py --model ../hf_models/Qwen2.5-7B-Instruct --dtype bfloat16 --layer 14 --seed 42 --stress_levels 4 --out_json '${EXTRA_PATH}'"
-    ;;
-
-  stage2_plugplay)
-    EXTRA_PATH="${REPO_ROOT}/exp_dashboard/raw_inputs/stage2_7b_plugplay.json"
-    "${RUNNER}" "${EXTRA_RUNNER_ARGS[@]}" \
-      --stage stage2 --task-key stage2__7b_rq4_plugplay \
-      --model Qwen2.5-7B-Instruct --layer 14 --domain language_features --method plug_and_play \
-      --extra-json "${EXTRA_PATH}" --expected-concepts 24 \
-      -- bash -c "cd '${REPO_ROOT}/examples' && CUDA_VISIBLE_DEVICES=${GPU} python eval_gatesteer_plugplay.py --model ../hf_models/Qwen2.5-7B-Instruct --dtype bfloat16 --layer 14 --domain language_features --out_json '${EXTRA_PATH}'"
     ;;
 
   stage2_latency)

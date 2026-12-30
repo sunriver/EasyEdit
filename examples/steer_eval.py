@@ -15,7 +15,7 @@ from steer.utils.rq3_decode_log import maybe_make_logger
 
 MODEL = os.environ.get('EVAL_MODEL') or 'deepseek-flash'
 
-@hydra.main(version_base='1.2', config_path='./hparams/Steer/experiment_hparams/steer_eval', config_name='steer_eval.yaml')
+@hydra.main(version_base='1.2', config_path='../hparams/Steer/experiment_hparams/steer_eval', config_name='steer_eval.yaml')
 def main(top_cfg: DictConfig):
     print("Global Config:", top_cfg, "\n")
 

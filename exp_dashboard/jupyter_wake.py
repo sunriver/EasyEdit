@@ -437,6 +437,7 @@ def _busy_snapshot(machine_id):
 def _busy_probe_result(machine_id, busy, terminal):
     job_ids = []
     details = []
+    processes = []
     for shard in busy:
         ident = str(shard.get("eval_request_id") or shard.get("instance_id") or "").strip()
         if ident and ident not in job_ids:
@@ -445,13 +446,20 @@ def _busy_probe_result(machine_id, busy, terminal):
             details.append("远程正在评分：%s" % (shard.get("instance_id") or ident or machine_id))
         else:
             details.append("远程正在运行：%s" % (shard.get("instance_id") or ident or machine_id))
+        command = str(shard.get("command") or "").strip() or ident or machine_id
+        processes.append({
+            "pid": "",
+            "started_at": str(shard.get("started_at") or shard.get("updated_at") or ""),
+            "command": command,
+            "job_ids": [ident] if ident else [],
+        })
     return {
         "ok": True,
         "running": True,
         "running_job_id": job_ids[0] if job_ids else "",
         "running_job_ids": job_ids,
         "detail": "\n".join(details) or "远程任务仍在运行",
-        "processes": [],
+        "processes": processes,
         "live_files": [],
         "terminal": terminal or DEFAULT_TERMINAL,
         "probe_skipped": True,

@@ -553,7 +553,7 @@ def build_dashboard_bundle(shards_dir: str = SHARDS_DIR, verify: bool = False) -
         else ("pass" if all(c["passed"] for c in theorem1_checks) else "fail")
     )
 
-    # Stage 0 Go/No-Go automatic check on Gemma-2-2B language_features
+    # Stage 0 Go/No-Go automatic check on Gemma-2-2B personality
     def _best_hm_for(task_key_name: str, method_name: str) -> Optional[float]:
         insts = task_instances.get(task_key_name, [])
         for inst in sorted(insts, key=_instance_sort_key, reverse=True):
@@ -562,15 +562,15 @@ def build_dashboard_bundle(shards_dir: str = SHARDS_DIR, verify: bool = False) -
                 return float(entry["overall"]["hm"])
         return None
 
-    s0_gate = _best_hm_for("stage0__2b_lf_ablation_gatesteer", "gate_steer")
-    s0_caa = _best_hm_for("stage0__2b_lf_ablation_caa", "caa")
-    s0_l2 = _best_hm_for("stage0__2b_lf_ablation_l2", "gate_steer_l2")
-    s0_notr = _best_hm_for("stage0__2b_lf_ablation_no_tr", "gate_steer_no_tr")
+    s0_gate = _best_hm_for("stage0__2b_personality_ablation_gatesteer", "gate_steer")
+    s0_caa = _best_hm_for("stage0__2b_personality_ablation_caa", "caa")
+    s0_l2 = _best_hm_for("stage0__2b_personality_ablation_l2", "gate_steer_l2")
+    s0_notr = _best_hm_for("stage0__2b_personality_ablation_no_tr", "gate_steer_no_tr")
 
     if s0_gate is None or s0_caa is None:
         go_nogo = {
             "status": "pending",
-            "reason": "等待 Stage 0 完成完整 GateSteer 与开环 CAA 在 Gemma-2-2B language_features 上的评测。",
+            "reason": "等待 Stage 0 完成完整 GateSteer 与开环 CAA 在 Gemma-2-2B personality 上的评测。",
             "scores": {"gate_steer": s0_gate, "caa": s0_caa, "l2": s0_l2, "no_tr": s0_notr},
         }
     else:

@@ -1203,15 +1203,14 @@ def _rq3_fig4b(payload):
         concept_domain = str(concept.get("domain") or domain)
         if level not in ("L1", "L3"):
             continue
-        if concept_domain and concept_domain != "language_features":
-            continue
-        if not concept_domain and domain and domain != "language_features":
+        if domain and concept_domain and concept_domain != domain:
             continue
         if level in picked:
             continue
         trace = _rq3_trace(concept)
         trace["concept_id"] = concept.get("concept_id")
         trace["concept_name"] = concept.get("concept_name") if isinstance(concept.get("concept_name"), str) else ""
+        trace["domain"] = concept_domain or domain
         picked[level] = trace
     return picked
 
