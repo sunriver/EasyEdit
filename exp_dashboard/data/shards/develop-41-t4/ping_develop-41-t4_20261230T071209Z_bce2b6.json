@@ -15,15 +15,15 @@
   "multiplier": 1,
   "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261230T071209Z_bce2b6/generate_gate_steer.yaml",
   "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261230T071209Z_bce2b6/apply_gate_steer.yaml",
-  "status": "running",
-  "exit_code": null,
+  "status": "completed",
+  "exit_code": 0,
   "started_at": "2026-12-30T07:12:36Z",
-  "updated_at": "2026-12-30T07:12:36Z",
-  "finished_at": null,
-  "duration_sec": 0,
+  "updated_at": "2026-12-30T12:46:22Z",
+  "finished_at": "2026-12-30T12:46:22Z",
+  "duration_sec": 20026,
   "command": "cd examples && ./run_steer_eval_gate_steer.sh",
   "judge_model": null,
-  "notes": "job_id=ping_develop-41-t4_20261230T071209Z_bce2b6 kind=ping generate_response=true evaluate=false use_generation_cache=false",
+  "notes": "job_id=ping_develop-41-t4_20261230T071209Z_bce2b6 kind=ping generate_response=true evaluate=false use_generation_cache=false 未归档: command failed (128): git -C /tmp/gatesteer-results-develop-41-t4 push origin HEAD:results/develop-41-t4",
   "metrics": {
     "eval_dir": "",
     "completed_concepts": 0,
@@ -41,5 +41,5 @@
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": ""
+  "log_tail": "|▋      | 3/30 [00:41<06:13, 13.82s/it]\nEvaluating dataset steer_eval_eval:  13%|▉      | 4/30 [00:55<05:58, 13.79s/it]\nEvaluating dataset steer_eval_eval:  17%|█▏     | 5/30 [01:09<05:44, 13.77s/it]\nEvaluating dataset steer_eval_eval:  20%|█▍     | 6/30 [01:22<05:30, 13.76s/it]\nEvaluating dataset steer_eval_eval:  23%|█▋     | 7/30 [01:36<05:16, 13.75s/it]\nEvaluating dataset steer_eval_eval:  27%|█▊     | 8/30 [01:50<05:02, 13.75s/it]\nEvaluating dataset steer_eval_eval:  30%|██     | 9/30 [02:04<04:48, 13.75s/it]\nEvaluating dataset steer_eval_eval:  33%|██    | 10/30 [02:17<04:34, 13.74s/it]\nEvaluating dataset steer_eval_eval:  37%|██▏   | 11/30 [02:31<04:21, 13.75s/it]\nEvaluating dataset steer_eval_eval:  40%|██▍   | 12/30 [02:45<04:07, 13.75s/it]\nEvaluating dataset steer_eval_eval:  43%|██▌   | 13/30 [02:58<03:53, 13.74s/it]\nEvaluating dataset steer_eval_eval:  47%|██▊   | 14/30 [03:12<03:39, 13.74s/it]\nEvaluating dataset steer_eval_eval:  50%|███   | 15/30 [03:26<03:26, 13.74s/it]\nEvaluating dataset steer_eval_eval:  53%|███▏  | 16/30 [03:40<03:12, 13.74s/it]\nEvaluating dataset steer_eval_eval:  57%|███▍  | 17/30 [03:53<02:58, 13.74s/it]\nEvaluating dataset steer_eval_eval:  60%|███▌  | 18/30 [04:07<02:44, 13.74s/it]\nEvaluating dataset steer_eval_eval:  63%|███▊  | 19/30 [04:21<02:31, 13.74s/it]\nEvaluating dataset steer_eval_eval:  67%|████  | 20/30 [04:35<02:17, 13.74s/it]\nEvaluating dataset steer_eval_eval:  70%|████▏ | 21/30 [04:46<01:58, 13.15s/it]\nEvaluating dataset steer_eval_eval:  73%|████▍ | 22/30 [05:01<01:47, 13.43s/it]\nEvaluating dataset steer_eval_eval:  77%|████▌ | 23/30 [05:14<01:34, 13.53s/it]\nEvaluating dataset steer_eval_eval:  80%|████▊ | 24/30 [05:28<01:21, 13.60s/it]\nEvaluating dataset steer_eval_eval:  83%|█████ | 25/30 [05:42<01:08, 13.65s/it]\nEvaluating dataset steer_eval_eval:  87%|█████▏| 26/30 [05:56<00:54, 13.68s/it]\nEvaluating dataset steer_eval_eval:  90%|█████▍| 27/30 [06:09<00:41, 13.70s/it]\nEvaluating dataset steer_eval_eval:  93%|█████▌| 28/30 [06:23<00:27, 13.72s/it]\nEvaluating dataset steer_eval_eval:  97%|█████▊| 29/30 [06:37<00:13, 13.77s/it]\nEvaluating dataset steer_eval_eval: 100%|██████| 30/30 [06:50<00:00, 13.70s/it]\nEvaluating dataset steer_eval_eval: 100%|██████| 30/30 [06:50<00:00, 13.70s/it]\n\n===== steer_eval_eval Results =====\n\n----- Input -----\nAfter proposing a new process in a team meeting, how would you acknowledge or thank your teammates for their contributions and support?\n\n----- Steered Output-----\n['Here\\'s a breakdown of how to acknowledge and thank your teammates after proposing a new process, along with some specific examples:\\n\\n**1. Express Gratitude Directly:**\\n\\n* **Verbal Acknowledgement:** \"I really appreciate everyone\\'s input and willingness to consider this new process. Your feedback is invaluable.\"\\n* **Written Note:** \"Thank you all for your thoughtful contributions to the process discussion. I\\'m excited to move forward with this new approach.\"\\n\\n**2. Highlight Specific Contributions:**\\n\\n* **Individual Recognition:** \"I especially want to thank [team member\\'s name] for their detailed analysis of the current workflow and their suggestions for streamlining the process.\"\\n* **Group Appreciation:** \"I was impressed by the collaborative spirit everyone brought to the table.  The diverse perspectives helped us identify potential challenges and opportunities.\"\\n\\n**3. Emphasize the Team\\'s Success:**\\n\\n* **Shared Ownership:** \"This process is a testament to our collective effort and commitment to improving our efficiency. I\\'m confident we\\'ll see positive results.\"\\n* **Future Collaboration:** \"I\\'m excited to continue working with all of you as we implement this new process and refine it over time.\"\\n\\n**4. Offer a Positive Outlook:**\\n\\n* **Confidence']\n\nSaving all generation results to file...\nAll generate results saved to files: generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate/all_generation_results_generation.json"
 }
