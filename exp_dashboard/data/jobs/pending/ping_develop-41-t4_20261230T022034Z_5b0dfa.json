@@ -1,0 +1,20 @@
+{
+  "machine_id": "develop-41-t4",
+  "kind": "ping",
+  "command": "cd examples && ./run_steer_eval_caa.sh",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "caa",
+  "multiplier": 1,
+  "stage": "ping",
+  "task_key": "ping",
+  "generate_response": "true",
+  "evaluate": "false",
+  "use_generation_cache": "false",
+  "status": "pending",
+  "created_at": "2026-12-30T02:20:34Z",
+  "job_id": "ping_develop-41-t4_20261230T022034Z_5b0dfa",
+  "train_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261230T022034Z_5b0dfa/generate_caa.yaml",
+  "apply_hparam": "exp_dashboard/data/jobs/configs/ping_develop-41-t4_20261230T022034Z_5b0dfa/apply_caa.yaml"
+}
