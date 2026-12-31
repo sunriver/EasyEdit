@@ -573,6 +573,51 @@ def publish_inplace_eval(payload):
     raise RuntimeError(last_error or "failed to push eval request to main")
 
 
+def rewake_inplace_eval(payload):
+    machine_id = str(payload.get("machine_id") or "").strip()
+    request_id = str(payload.get("request_id") or "").strip()
+    if not MACHINE_ID_RE.match(machine_id):
+        raise JobNotPublished(400, {"ok": False, "error": "机器编号不合法，未再次唤醒"})
+    if not JOB_ID_RE.match(request_id):
+        raise JobNotPublished(400, {"ok": False, "error": "评分请求编号不合法，未再次唤醒"})
+    path = EVAL_PENDING_DIR / ("%s.json" % request_id)
+    if not path.is_file():
+        raise JobNotPublished(404, {"ok": False, "error": "本机没有这份已下发的评分请求，未再次唤醒"})
+    try:
+        request = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, json.JSONDecodeError):
+        raise JobNotPublished(400, {"ok": False, "error": "评分请求无法读取，未再次唤醒"})
+    if not isinstance(request, dict) or str(request.get("machine_id") or "") != machine_id:
+        raise JobNotPublished(400, {"ok": False, "error": "评分请求与机器不匹配，未再次唤醒"})
+    if str(request.get("request_id") or path.stem) != request_id:
+        raise JobNotPublished(400, {"ok": False, "error": "评分请求编号不一致，未再次唤醒"})
+    job_id = str(request.get("job_id") or "").strip()
+    refresh_results()
+    shard = shard_for_job(machine_id, job_id) if job_id else None
+    if shard and str(shard.get("eval_request_id") or "") == request_id:
+        state = str(shard.get("eval_status") or "")
+        if state in ("running", "completed"):
+            return request, {
+                "ok": True,
+                "detail": "远程已领取 %s" % request_id,
+                "already_claimed": True,
+            }
+    eval_env = load_eval_env()
+    if payload.get("eval_api_key") or payload.get("eval_base_url") or payload.get("eval_model"):
+        eval_env = save_eval_env({
+            "API_KEY": payload.get("eval_api_key"),
+            "BASE_URL": payload.get("eval_base_url"),
+            "EVAL_MODEL": payload.get("eval_model"),
+        })
+    if not eval_env.get("BASE_URL") or not eval_env.get("API_KEY"):
+        raise JobNotPublished(400, {
+            "ok": False,
+            "error": "需要本机已保存的 BASE_URL 和 API_KEY（不会写入仓库），未再次唤醒",
+        })
+    wake = wake_machine(machine_id, request_id, extra_env=eval_env)
+    return request, wake
+
+
 def publish_job(payload):
     base = defaults()
     job = {
@@ -1944,6 +1989,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True, "job": job, "wake": wake})
             elif path == "/api/eval-inplace":
                 request, wake = publish_inplace_eval(body)
+                self._json(200, {"ok": True, "job": request, "wake": wake})
+            elif path == "/api/eval-rewake":
+                request, wake = rewake_inplace_eval(body)
                 self._json(200, {"ok": True, "job": request, "wake": wake})
             elif path == "/api/results/refresh":
                 count = refresh_results()

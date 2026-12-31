@@ -598,6 +598,7 @@ function noteTag(shard, key) {
 function evalStatusText(shard) {
   const live = remoteEvalState(shard);
   if (live === "pending") return "评分已下发";
+  if (live === "unclaimed") return "远程未领取";
   if (live === "running") return "正在评分";
   if (live === "failed") return "评分失败";
   if (live === "completed" || taskFilesFor(shard).some((file) => (file.scores || []).length > 0)) {
@@ -616,6 +617,7 @@ function remoteEvalState(shard) {
   if (pendingRemoteEval && pendingRemoteEval.job_id === id) {
     const shardState = String((shard && shard.eval_status) || "");
     if (shardState === "running" || shardState === "completed" || shardState === "failed") return shardState;
+    if (pendingRemoteEval.wake_failed) return "unclaimed";
     return "pending";
   }
   return String((shard && shard.eval_status) || "");
@@ -623,6 +625,7 @@ function remoteEvalState(shard) {
 
 function evalStatusLabel(status) {
   if (status === "pending") return "评分已下发";
+  if (status === "unclaimed") return "远程未领取";
   if (status === "running") return "评分中";
   if (status === "completed") return "评分完成";
   if (status === "failed") return "评分失败";
@@ -1668,7 +1671,9 @@ document.getElementById("trustRegionForm").addEventListener("submit", async (eve
           generate_response: "true",
           evaluate: "false"
         };
-        show("已推送到 main：" + data.job.job_id + "。" + wakeText);
+        show(wake.ok
+          ? ("已推送到 main：" + data.job.job_id + "。" + wakeText)
+          : ("已推送到 main：" + data.job.job_id + "。远程未领取：" + (wake.error || "未知原因")));
         openTask(payload.machine_id, data.job.job_id);
         return;
       }
@@ -2465,6 +2470,10 @@ function paintRemoteEvalStatus(shard) {
     return;
   }
   const live = remoteEvalState(shard);
+  if (pendingRemoteEval && pendingRemoteEval.job_id === taskId(shard) && pendingRemoteEval.wake_failed) {
+    status.textContent = "远程未领取" + (pendingRemoteEval.wake_error ? "：" + pendingRemoteEval.wake_error : "") + "。可再次唤醒，不必重新下发。";
+    return;
+  }
   if (live === "pending" || live === "running") {
     const model = String(shard.eval_model || (pendingRemoteEval && pendingRemoteEval.eval_model) || "").trim();
     status.textContent = evalStatusLabel(live) + (model ? "：" + model : "");
@@ -2506,13 +2515,16 @@ function liveRemoteEvalProbe(machineId) {
   });
   const jobId = live ? taskId(live) : ((pendingRemoteEval && pendingRemoteEval.job_id) || "");
   const requestId = (live && live.eval_request_id) || (pendingRemoteEval && pendingRemoteEval.request_id) || jobId;
+  const unclaimed = Boolean(pendingRemoteEval && pendingRemoteEval.machine_id === machineId && pendingRemoteEval.wake_failed);
   return {
     ok: true,
-    running: true,
+    running: !unclaimed,
     machine_id: machineId,
     running_job_id: requestId,
     running_job_ids: requestId ? [requestId] : [],
-    detail: jobId ? ("远程正在评分：" + jobId) : "远程正在评分",
+    detail: unclaimed
+      ? ("远程未领取评分：" + (jobId || requestId || machineId))
+      : (jobId ? ("远程正在评分：" + jobId) : "远程正在评分"),
     processes: requestId ? [{pid: "", started_at: "", command: "remote-eval", job_ids: [requestId, jobId].filter(Boolean)}] : [],
     live_files: [],
     terminal: "1",
@@ -2533,7 +2545,7 @@ async function watchRemoteEvals() {
     if (pendingRemoteEval) {
       const shard = tasksFor(pendingRemoteEval.machine_id).find((item) => taskId(item) === pendingRemoteEval.job_id);
       const state = shard ? String(shard.eval_status || "") : "";
-      if (state === "completed" || state === "failed") pendingRemoteEval = null;
+      if (state === "running" || state === "completed" || state === "failed") pendingRemoteEval = null;
     }
     return;
   }
@@ -2543,7 +2555,7 @@ async function watchRemoteEvals() {
     if (pendingRemoteEval) {
       const shard = tasksFor(pendingRemoteEval.machine_id).find((item) => taskId(item) === pendingRemoteEval.job_id);
       const state = shard ? String(shard.eval_status || "") : "";
-      if (state === "completed" || state === "failed") pendingRemoteEval = null;
+      if (state === "running" || state === "completed" || state === "failed") pendingRemoteEval = null;
     }
   } catch (_err) {
   }
@@ -2580,14 +2592,29 @@ async function startRemoteEval() {
   }
   button.disabled = true;
   let terminate = false;
+  const retryRequestId = (
+    pendingRemoteEval
+    && pendingRemoteEval.wake_failed
+    && pendingRemoteEval.machine_id === payload.machine_id
+    && pendingRemoteEval.job_id === payload.job_id
+    && pendingRemoteEval.request_id
+  ) ? pendingRemoteEval.request_id : "";
   try {
     while (true) {
       if (terminate) payload.terminate = true;
-      status.textContent = terminate ? "正在终止当前任务并下发评分…" : "正在下发原任务评分…";
-      const response = await fetch("/api/eval-inplace", {
+      status.textContent = retryRequestId
+        ? "正在再次唤醒已下发的评分请求…"
+        : (terminate ? "正在终止当前任务并下发评分…" : "正在下发原任务评分…");
+      const response = await fetch(retryRequestId ? "/api/eval-rewake" : "/api/eval-inplace", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(payload)
+        body: JSON.stringify(retryRequestId ? {
+          machine_id: payload.machine_id,
+          request_id: retryRequestId,
+          eval_base_url: payload.eval_base_url,
+          eval_api_key: payload.eval_api_key,
+          eval_model: payload.eval_model
+        } : payload)
       });
       const data = await response.json();
       if (data.needs_confirm && !terminate) {
@@ -2612,14 +2639,18 @@ async function startRemoteEval() {
         document.getElementById("remoteEvalApiKey").value = "";
         updateRemoteEvalHint();
       }
+      const wake = data.wake || {};
       pendingRemoteEval = {
         machine_id: payload.machine_id,
         job_id: payload.job_id,
         eval_model: (data.job && data.job.eval_model) || payload.eval_model,
-        request_id: data.job && data.job.request_id
+        request_id: (data.job && data.job.request_id) || retryRequestId,
+        wake_failed: !wake.ok,
+        wake_error: wake.ok ? "" : (wake.error || "未知原因")
       };
-      const wake = data.wake || {};
-      status.textContent = "评分已下发，结果会写回本页。" + (wake.ok ? "" : (" 唤醒失败：" + (wake.error || "未知原因")));
+      status.textContent = wake.ok
+        ? "评分已下发，结果会写回本页。"
+        : ("远程未领取：" + (wake.error || "未知原因") + "。可再次点击开始远程跑分，唤醒同一次请求。");
       fillTask(currentTaskShard);
       renderMachineList();
       watchRemoteEvals();
@@ -2805,7 +2836,11 @@ form.addEventListener("submit", async (event) => {
         };
         renderMachineList();
       }
-      show(response.ok ? ("已推送到 main：" + data.job.job_id + "。" + wakeText) : ("下发失败：" + (data.error || response.status)));
+      show(response.ok
+        ? (wake.ok
+          ? ("已推送到 main：" + data.job.job_id + "。" + wakeText)
+          : ("已推送到 main：" + data.job.job_id + "。远程未领取：" + (wake.error || "未知原因")))
+        : ("下发失败：" + (data.error || response.status)));
       refreshRemoteStatus();
       return;
     }

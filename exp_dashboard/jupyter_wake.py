@@ -28,6 +28,7 @@ MACHINE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,96}$")
 REPO_PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,240}$")
 READ_SECONDS = 45
+WAKE_READ_SECONDS = 120
 PROBE_READ_SECONDS = 20
 STOP_READ_SECONDS = 25
 ANALYSIS_READ_SECONDS = 90
@@ -317,20 +318,37 @@ def _wake(base, token, repo_path, machine_id, terminal="", conda_sh="", conda_en
         _xsrf_value(jar),
         jar,
         _agent_command(repo_path, machine_id, conda_sh, conda_env, job_id, extra_env=safe_env),
+        until=_wake_until(job_id),
+        read_seconds=WAKE_READ_SECONDS,
     )
     redacted_output = _redact(output, secrets)
     compact = _redact(" ".join(redacted_output.split()), secrets)
     if compact:
         print("[wake] " + compact[-500:], flush=True)
-    if "agent-already-running" in redacted_output:
-        return {"ok": True, "detail": "该机器 agent 已在运行，终端 %s" % name, "terminal": name}
+    tail = _wake_tail(redacted_output)
+    if _claim_seen(redacted_output, job_id):
+        return {"ok": True, "detail": "远程已领取 %s，终端 %s" % (job_id, name), "terminal": name}
+    if "gatesteer-pull-failed" in redacted_output:
+        return {"ok": False, "error": "远程拉取 main 失败，未领取" + (("：" + tail) if tail else ""), "terminal": name}
+    if ("job file not found: %s" % job_id) in redacted_output:
+        return {"ok": False, "error": "远程没有看到这次任务文件，未领取" + (("：" + tail) if tail else ""), "terminal": name}
+    if "no pending job" in redacted_output:
+        return {"ok": False, "error": "远程没有待领取任务，未领取" + (("：" + tail) if tail else ""), "terminal": name}
     if _conda_failed(redacted_output):
-        tail = redacted_output.strip().splitlines()[-1][:240]
         return {"ok": False, "error": tail or "conda 环境激活失败", "terminal": name}
     if "[agent] error" in redacted_output or "command failed" in redacted_output:
-        tail = redacted_output.strip().splitlines()[-1][:240]
         return {"ok": False, "error": tail or "远程 agent 执行失败", "terminal": name}
-    return {"ok": True, "detail": "已发送到终端 %s" % name, "terminal": name}
+    if "agent-already-running" in redacted_output:
+        return {
+            "ok": False,
+            "error": "远程已有 agent 在运行，但没有领到这次任务" + (("：" + tail) if tail else ""),
+            "terminal": name,
+        }
+    return {
+        "ok": False,
+        "error": "远程在 120 秒内没有领到这次任务" + (("：" + tail) if tail else ""),
+        "terminal": name,
+    }
 
 
 def _probe(config, stop):
@@ -907,12 +925,48 @@ def _agent_command(repo_path, machine_id, conda_sh="", conda_env="", job_id="", 
     for key in ALLOWED_EXTRA_ENV_KEYS:
         if key in safe_env:
             exports.append("%s=%s" % (key, shlex.quote(safe_env[key])))
+    # Split printed markers so the terminal echo of this command cannot look like a result.
     return (
         "%scd %s && if pgrep -f '[e]xp_dashboard/agent.py' >/dev/null; then "
-        "echo agent-already-running; else git pull --ff-only origin main && "
-        "export %s && python3 exp_dashboard/agent.py --once --job-id %s; fi\n"
+        "echo agent-already-''running; else "
+        "if git pull --ff-only origin main || git pull --rebase --autostash origin main; then "
+        "export %s && python3 exp_dashboard/agent.py --once --job-id %s; "
+        "else echo gatesteer-pull-''failed; fi; fi\n"
         % (activate, shlex.quote(repo_path), " ".join(exports), shlex.quote(job_id))
     )
+
+
+def _claim_seen(output, job_id):
+    text = str(output or "")
+    token = str(job_id or "")
+    if not token:
+        return False
+    return (
+        "[agent] claimed eval %s" % token in text
+        or "[agent] claimed %s" % token in text
+    )
+
+
+def _wake_until(job_id):
+    token = str(job_id or "")
+    return (
+        "[agent] claimed eval %s" % token,
+        "[agent] claimed %s" % token,
+        "gatesteer-pull-failed",
+        "job file not found: %s" % token,
+        "no pending job",
+        "[agent] error",
+        "command failed",
+        "EnvironmentNameNotFound",
+        "Could not find conda environment",
+    )
+
+
+def _wake_tail(output):
+    lines = [line.strip() for line in str(output or "").splitlines() if line.strip()]
+    if not lines:
+        return ""
+    return lines[-1][:240]
 
 
 def _request(opener, url, token, method, body=None, xsrf=""):
