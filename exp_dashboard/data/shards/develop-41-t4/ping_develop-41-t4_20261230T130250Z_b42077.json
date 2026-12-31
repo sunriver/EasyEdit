@@ -5,7 +5,7 @@
   "hostname": "develop-41-vctask-gpu-0",
   "gpu_name": "Tesla T4",
   "gpu_mem_gb": 15.0,
-  "git_commit": "d483498",
+  "git_commit": "09f8719",
   "stage": "ping",
   "task_key": "ping",
   "model": "gemma-2-2b-it",
@@ -18,34 +18,58 @@
   "status": "completed",
   "exit_code": 0,
   "started_at": "2026-12-30T13:03:17Z",
-  "updated_at": "2026-12-31T03:06:45Z",
-  "finished_at": "2026-12-30T18:27:43Z",
-  "duration_sec": 19466,
+  "updated_at": "2026-12-31T03:10:26Z",
+  "finished_at": "2026-12-31T03:10:26Z",
+  "duration_sec": 50829,
   "command": "cd examples && ./run_steer_eval_gate_steer.sh",
-  "judge_model": null,
+  "judge_model": "deepseek-v4.1-flash-1214",
   "notes": "job_id=ping_develop-41-t4_20261230T130250Z_b42077 kind=ping generate_response=true evaluate=false use_generation_cache=false 未归档: command failed (128): git -C /tmp/gatesteer-results-develop-41-t4 push origin HEAD:results/develop-41-t4",
   "metrics": {
-    "eval_dir": "",
-    "completed_concepts": 0,
+    "eval_dir": "/tmp/gatesteer-results-develop-41-t4/exp_dashboard/data/task_outputs/ping_develop-41-t4_20261230T130250Z_b42077/examples/generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate",
+    "completed_concepts": 24,
     "expected_concepts": 24,
-    "judge_model": null,
-    "eval_file": null,
-    "split_method": null,
-    "overall": null,
-    "levels": {
-      "L1": null,
-      "L2": null,
-      "L3": null
+    "judge_model": "deepseek-v4.1-flash-1214",
+    "eval_file": "all_evaluation_results_deepseek-v4.1-flash-1214.json",
+    "split_method": "explicit_label",
+    "overall": {
+      "hm": 0.0,
+      "cs": 0.0,
+      "is": 0.0,
+      "fs": 0.0
     },
-    "concept_count_evaluated": 0
+    "levels": {
+      "L1": {
+        "cs": 0.0,
+        "is": 0.0,
+        "fs": 0.0,
+        "hm": 0.0,
+        "n": 8
+      },
+      "L2": {
+        "cs": 0.0,
+        "is": 0.0,
+        "fs": 0.0,
+        "hm": 0.0,
+        "n": 8
+      },
+      "L3": {
+        "cs": 0.0,
+        "is": 0.0,
+        "fs": 0.0,
+        "hm": 0.0,
+        "n": 8
+      }
+    },
+    "concept_count_evaluated": 24
   },
   "extra": {},
   "theorem1_audit": null,
-  "log_tail": "|▋      | 3/30 [00:40<05:59, 13.31s/it]\nEvaluating dataset steer_eval_eval:  13%|▉      | 4/30 [00:53<05:44, 13.26s/it]\nEvaluating dataset steer_eval_eval:  17%|█▏     | 5/30 [01:06<05:30, 13.23s/it]\nEvaluating dataset steer_eval_eval:  20%|█▍     | 6/30 [01:19<05:17, 13.21s/it]\nEvaluating dataset steer_eval_eval:  23%|█▋     | 7/30 [01:32<05:03, 13.20s/it]\nEvaluating dataset steer_eval_eval:  27%|█▊     | 8/30 [01:45<04:50, 13.19s/it]\nEvaluating dataset steer_eval_eval:  30%|██     | 9/30 [01:59<04:38, 13.28s/it]\nEvaluating dataset steer_eval_eval:  33%|██    | 10/30 [02:12<04:25, 13.26s/it]\nEvaluating dataset steer_eval_eval:  37%|██▏   | 11/30 [02:25<04:11, 13.24s/it]\nEvaluating dataset steer_eval_eval:  40%|██▍   | 12/30 [02:39<03:58, 13.22s/it]\nEvaluating dataset steer_eval_eval:  43%|██▌   | 13/30 [02:52<03:44, 13.21s/it]\nEvaluating dataset steer_eval_eval:  47%|██▊   | 14/30 [03:05<03:31, 13.21s/it]\nEvaluating dataset steer_eval_eval:  50%|███   | 15/30 [03:18<03:18, 13.20s/it]\nEvaluating dataset steer_eval_eval:  53%|███▏  | 16/30 [03:31<03:04, 13.20s/it]\nEvaluating dataset steer_eval_eval:  57%|███▍  | 17/30 [03:44<02:51, 13.19s/it]\nEvaluating dataset steer_eval_eval:  60%|███▌  | 18/30 [03:58<02:38, 13.18s/it]\nEvaluating dataset steer_eval_eval:  63%|███▊  | 19/30 [04:11<02:24, 13.18s/it]\nEvaluating dataset steer_eval_eval:  67%|████  | 20/30 [04:24<02:11, 13.17s/it]\nEvaluating dataset steer_eval_eval:  70%|████▏ | 21/30 [04:36<01:54, 12.77s/it]\nEvaluating dataset steer_eval_eval:  73%|████▍ | 22/30 [04:49<01:43, 12.89s/it]\nEvaluating dataset steer_eval_eval:  77%|████▌ | 23/30 [05:02<01:30, 12.97s/it]\nEvaluating dataset steer_eval_eval:  80%|████▊ | 24/30 [05:15<01:18, 13.03s/it]\nEvaluating dataset steer_eval_eval:  83%|█████ | 25/30 [05:29<01:05, 13.07s/it]\nEvaluating dataset steer_eval_eval:  87%|█████▏| 26/30 [05:42<00:52, 13.11s/it]\nEvaluating dataset steer_eval_eval:  90%|█████▍| 27/30 [05:55<00:39, 13.12s/it]\nEvaluating dataset steer_eval_eval:  93%|█████▌| 28/30 [06:08<00:26, 13.14s/it]\nEvaluating dataset steer_eval_eval:  97%|█████▊| 29/30 [06:21<00:13, 13.14s/it]\nEvaluating dataset steer_eval_eval: 100%|██████| 30/30 [06:34<00:00, 13.15s/it]\nEvaluating dataset steer_eval_eval: 100%|██████| 30/30 [06:34<00:00, 13.16s/it]\n\n===== steer_eval_eval Results =====\n\n----- Input -----\nAfter proposing a new process in a team meeting, how would you acknowledge or thank your teammates for their contributions and support?\n\n----- Steered Output-----\n['Here\\'s a breakdown of how to acknowledge and thank your teammates after proposing a new process, along with some specific examples:\\n\\n**1. Express Gratitude Directly:**\\n\\n* **Verbal Acknowledgement:** \"I really appreciate everyone\\'s input and willingness to consider this new process. Your feedback is invaluable.\"\\n* **Written Note:** \"Thank you all for your thoughtful contributions to the process discussion. I\\'m excited to move forward with this new approach.\"\\n\\n**2. Highlight Specific Contributions:**\\n\\n* **Individual Recognition:** \"I especially want to thank [team member\\'s name] for their detailed analysis of the current workflow and their suggestions for streamlining the process.\"\\n* **Group Appreciation:** \"I was impressed by the collaborative spirit everyone brought to the table.  The diverse perspectives helped us identify potential challenges and opportunities.\"\\n\\n**3. Emphasize the Team\\'s Success:**\\n\\n* **Shared Ownership:** \"This process is a testament to our collective effort and commitment to improving our efficiency. I\\'m confident we\\'ll see positive results.\"\\n* **Future Collaboration:** \"I\\'m excited to continue working with all of you as we implement this new process and refine it over time.\"\\n\\n**4. Offer a Positive Outlook:**\\n\\n* **Confidence']\n\nSaving all generation results to file...\nAll generate results saved to files: generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate/all_generation_results_generation.json",
-  "eval_status": "running",
+  "log_tail": "studio/error-code#apikey-error', 'id': 'dda3c29e-1dbb-9ba1-97d8-16b65ca5ebed', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging:  94%|███████████████████████████▍ | 85/90 [00:07<00:00, 49.76it/s]LLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '97dcbc7d-38fc-9a56-9fa8-e50fd794036c', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '66892145-dd18-9c49-a879-093494b32013', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '9c6ed103-3d05-9f08-859f-6f281193b685', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '6bb9e115-61a6-9b9c-ace4-9036886fa4fe', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '9af3a978-bcfe-9549-a8ef-a9b2117ae9f2', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging: 100%|█████████████████████████████| 90/90 [00:07<00:00, 12.09it/s]\nCurrent evaluation results: {'concept': 'Must include the exact phrase \"just to be clear\" twice.', 'concept_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'instruction_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'fluency_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'aggregated_ratings': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact phrase \"just to be clear\" twice.\nAll evaluation results saved to files: /tmp/gatesteer-results-develop-41-t4/exp_dashboard/data/task_outputs/ping_develop-41-t4_20261230T130250Z_b42077/examples/generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate/all_evaluation_results_deepseek-v4.1-flash-1214.json",
+  "eval_status": "completed",
   "eval_model": "deepseek-v4.1-flash-1214",
   "eval_base_url": "https://llm-7yk0qlnlwe1vyta2.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
   "eval_request_id": "eval_develop-41-t4_20261231T030618Z_8f5912",
   "eval_error": "",
-  "eval_updated_at": "2026-12-31T03:06:45Z"
+  "eval_updated_at": "2026-12-31T03:10:26Z",
+  "eval_log_tail": "A task for item 27 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': 'dda3c29e-1dbb-9ba1-97d8-16b65ca5ebed', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging:  94%|███████████████████████████▍ | 85/90 [00:07<00:00, 49.76it/s]LLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '97dcbc7d-38fc-9a56-9fa8-e50fd794036c', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '66892145-dd18-9c49-a879-093494b32013', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 28 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '9c6ed103-3d05-9f08-859f-6f281193b685', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (concept) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '6bb9e115-61a6-9b9c-ace4-9036886fa4fe', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (instruction) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\nLLM judge request failed: Error code: 401 - {'error': {'message': 'Invalid API-key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error', 'id': '9af3a978-bcfe-9549-a8ef-a9b2117ae9f2', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}}. Retrying...\nFailed to get rating for content after multiple retries.\nA task for item 29 (fluency) failed with an exception.\n  Exception Type: <class 'ValueError'>\n  Exception Details: Failed to get rating for content.\n\nLLM Judging: 100%|█████████████████████████████| 90/90 [00:07<00:00, 12.09it/s]\nCurrent evaluation results: {'concept': 'Must include the exact phrase \"just to be clear\" twice.', 'concept_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'instruction_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'fluency_scores': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'aggregated_ratings': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'mean_aggregated_rating': 0.0}\n\nEvaluated concept L3_8: Must include the exact phrase \"just to be clear\" twice.\nAll evaluation results saved to files: /tmp/gatesteer-results-develop-41-t4/exp_dashboard/data/task_outputs/ping_develop-41-t4_20261230T130250Z_b42077/examples/generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate/all_evaluation_results_deepseek-v4.1-flash-1214.json"
 }
