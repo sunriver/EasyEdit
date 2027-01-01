@@ -1,0 +1,30 @@
+{
+  "kind": "eval_inplace",
+  "machine_id": "develop-41-t4",
+  "job_id": "ping_develop-41-t4_20261230T130250Z_b42077",
+  "request_id": "eval_develop-41-t4_20270101T041001Z_84acb4",
+  "command": "cd examples && ./run_steer_eval_gate_steer.sh",
+  "model": "gemma-2-2b-it",
+  "layer": 20,
+  "dataset": "SteerEval/personality",
+  "method": "gate_steer",
+  "multiplier": 1,
+  "stage": "ping",
+  "task_key": "ping",
+  "generate_response": "false",
+  "evaluate": "true",
+  "target_job_id": "ping_develop-41-t4_20261230T130250Z_b42077",
+  "eval_dirs": [
+    "examples/generation/gemma-2-2b-it/SteerEval/personality/f_steer_eval/gate_steer/layer_20_gate"
+  ],
+  "eval_datasets": [
+    "personality"
+  ],
+  "eval_levels": [
+    "L1"
+  ],
+  "eval_model": "DeepSeek-R1-Distill-Qwen-1.5B",
+  "eval_base_url": "https://c-2138838630906048514.zzai.scnet.cn:58043/api",
+  "status": "pending",
+  "created_at": "2027-01-01T04:10:01Z"
+}
